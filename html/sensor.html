@@ -1,0 +1,34 @@
+<script>
+// data: {sensor_value}
+function initData() {
+    let sensor = document.getElementById('sensor');
+    sensor.value = sensor_value;
+    let sensor_output = document.getElementById('valueOutput');
+    sensor_output.value = sensor_value / 10;
+};
+window.addEventListener('load', initData);
+</script>
+  <div class="card">
+    <h1>Датчик</h1>
+    <form method="POST" action="/sensor">
+      <label for="sensor">Дальность обнаружения:</label>
+        <div>
+          <input class="sensor" type="range" id="sensor" name="level" min="7" max="100" step="1" list="values" oninput="valueOutput.value = this.value / 10" />
+          <datalist id="values">
+            <option value="7"></option>
+            <option value="10"></option>
+            <option value="20"></option>
+            <option value="30"></option>
+            <option value="40"></option>
+            <option value="50"></option>
+            <option value="60"></option>
+            <option value="70"></option>
+            <option value="80"></option>
+            <option value="90"></option>
+            <option value="100"></option>
+          </datalist>
+          <output class="sensor-output" id="valueOutput"></output>
+        </div>
+      <button type="submit">Сохранить</button>
+    </form>
+  </div>

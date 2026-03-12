@@ -1,0 +1,52 @@
+  <div class="card">
+    <div class="logo"></div>
+    <h2>Добро пожаловать в панель управления устройством.</h2>
+  </div>
+
+  <div class="card">
+    <nav class="nav-column">
+      <a href="/wifi">
+        <svg class="icon">
+          <use xlink:href="sprite.svg#f2"></use>
+        </svg>
+        Настройка WiFi
+      </a>
+      <a href="/sensor">
+        <svg class="icon">
+          <use xlink:href="sprite.svg#f3"></use>
+        </svg>
+        Настройка сенсора
+      </a>
+      <a href="/keys">
+        <svg class="icon">
+          <use xlink:href="sprite.svg#f4"></use>
+        </svg>
+        Доступ
+      </a>
+      <a href="/security">
+        <svg class="icon">
+          <use xlink:href="sprite.svg#f5"></use>
+        </svg>
+        Безопасность
+      </a>
+    </nav>
+  </div>
+  
+  <script>
+    // info = {'MemoryUsage': '100kB/200kB (50%)', 'Platform': 'esp32', 'ChipFrequency': '160MHz'}
+    function initData() {
+        const out = document.querySelector('#info');
+        for (const key in info) {
+          const div = document.createElement('div');
+          div.className = 'info-item'; 
+          div.innerHTML = key + ': ' + info[key];
+          out.appendChild(div);
+        }
+    };
+    window.addEventListener('load', initData);
+  </script>
+  <div class="card">
+    <h1>Информация</h1>
+      <div id="info">
+      </div>
+  </div>

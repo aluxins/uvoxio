@@ -1,0 +1,25 @@
+<script>
+// ssids = ['Network_1', 'Network_2']
+function initData() {
+    const out = document.querySelector('#ssids');
+    for (const key in ssids) {
+      const div = document.createElement('div');
+      div.innerHTML = '<br><label><input class="network" type="radio" name="ssid" value="' + ssids[key] + '" />' + ssids[key] + '</label>';
+      out.appendChild(div);
+    }
+};
+window.addEventListener('load', initData);
+</script>
+  <div class="card">
+    <h1>WiFi</h1>
+    <form method="POST" action="/wifi">
+      <div>Доступные точки доступа:</div>
+        <div id="ssids">
+        </div>
+      <br />
+      <label>
+        <input required minlength="8" type="password" name="password" placeholder="Password" />
+      </label>
+      <button type="submit">Подключиться</button>
+    </form>
+  </div>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<title>Guardix 24G</title>
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="github.com/aluxins">
+<link rel="stylesheet" href="styles.css">
+<script>
+function initEvents () {
+    const sse = new EventSource('/events');
+
+    const out = document.querySelector('#out');
+    if (out) {
+        sse.onmessage = event => {
+            out.innerText = '';
+            const data = JSON.parse(event.data);
+            for (const key in data) {
+                const div = document.createElement('div');
+                div.innerHTML = '<b>' + key + '</b><br \>' + data[key];
+                out.appendChild(div);
+            }
+        }
+    }
+
+    sse.addEventListener("key", (event) => {
+        const input = document.querySelector('#key');
+        const item = document.getElementById(event.data);
+        if (input) {
+            input.value = event.data;
+        }
+        if (item) {
+            var elements = document.querySelectorAll('.key_select');
+            elements.forEach(function(element) {
+                element.classList.remove('key_select');
+            });
+
+            item.classList.add('key_select')
+        }
+
+    });
+}
+
+window.addEventListener('load', initEvents);
+</script>
+</head>
+<body>
+<div class="container">
+</html>
