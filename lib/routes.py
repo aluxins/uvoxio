@@ -20,14 +20,18 @@ class Routes:
         ".webp": "image/webp",
     }
 
-    def __init__(self, app, config, parameter_buffer, wifi, web_events):
+    def __init__(self, app, config, parameter_buffer, bus, wifi_scan_handler, health_handler):
         self._app = app
         self._config = config
         self._parameter_buffer = parameter_buffer
-        self._wifi = wifi
-        self._web_events = web_events
+        self._bus = bus
+        self._wifi_scan_handler = wifi_scan_handler
+        self._health_handler = health_handler
         self._attempts = {}  # {ip: (count, last_time)} - хранилище неуспешных попыток авторизации.
-        self._setup() # инициализация routes.
+
+        self._board_data = {"info": {k: None for k in ["IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version"]}}
+        self._events_list = {k: None for k in ["card", "distance", "wifi_rssi", "uptime", "ram_percent"]}
+
 
     # Конструктор web-страницы.
     def __web_page(self, r, w, events=True, path='index.html', data=None):
@@ -98,21 +102,21 @@ class Routes:
     # -------------------------
     # Обработчик маршрутов
     # -------------------------
-    def _setup(self):
+    def setup(self):
         web_page = self.__web_page
-        board_data = self._board_data
 
         # Начальная страница.
         @self._app.route('/')
         async def handler(r, w):
-            web_page(r, w, data=board_data())
+            self._board_data_set()
+            web_page(r, w, data=self._board_data)
             print(r.method, r.headers, r.path, r.query)
             await w.drain()
 
         # Изменение дистанции сенсора.
         @self._app.route('/sensor')
         async def handler(r, w):
-            web_page(r, w, path='sensor.html', data={'sensor_value': self._parameter_buffer.get('Sensor-distance')})
+            web_page(r, w, path='sensor.html', data={'sensor_value': self._parameter_buffer.get('Radar distance')})
             await w.drain()
 
         # Сохранение значения дистанции сенсора.
@@ -123,15 +127,18 @@ class Routes:
                 form = web.parse_qs(body.decode())
                 level = int(form.get('level'))
                 if 7 <= level <= 100:
-                    self._parameter_buffer.set('Sensor-distance', level)
+                    self._parameter_buffer.set('Radar distance', level)
             web_page(r, w, events=False, path='sensor_update.html')
             await w.drain()
 
         # Сканирование сетей WiFi.
         @self._app.route('/wifi')
         async def handler(r, w):
-            ssids = sorted(ssid.decode('utf-8') for ssid, *_ in self._wifi.wlan_sta.scan()) if self._auth_basic(r) else []
+            #ssids = sorted(ssid.decode('utf-8') for ssid, *_ in self._wifi.wlan_sta.scan()) if self._auth_basic(r) else []
+
+            ssids = await self._wifi_scan_handler()
             web_page(r, w, path='wifi.html', data={'ssids': ssids})
+
             await w.drain()
 
         # Сохранение сети WiFi.
@@ -144,14 +151,7 @@ class Routes:
                 ssid = form.get('ssid')
                 password = form.get('password')
                 if ssid and password:
-                    connect = self._wifi.wifi_connect(ssid, password)
-                    # Если новое соединение не успешно, подключаемся к старому соединению.
-                    if not connect:
-                        self._wifi.connect()
-                    else:
-                        # Нужно сохранить данные нового соединения.
-                        self._config.set("STA_SSID", ssid)
-                        self._config.set("STA_PASSWORD", password)
+                    await self._wifi_scan_handler(ssid, password)
                 await w.drain()
 
         # Доступ (ключи).
@@ -229,31 +229,44 @@ class Routes:
             web_page(r, w, events=False, path='logo.webp')
             await w.drain()
 
+        # Favicon.
+        @self._app.route('/favicon.ico')
+        async def handler(r, w):
+            web_page(r, w, events=False, path='favicon.ico')
+            await w.drain()
+
             # Обработчик EventSource.
         @self._app.route('/events')
         async def events_handler(r, w):
             # upgrade connection to EventSource (Server-Sent Events)
-            #if self._auth_basic(r):
-            sse = await web.EventSource.upgrade(r, w)
-            while True:
-                try:
-                    data = self._web_events.data()
-                    if len(data):
-                        print(self._web_events.data())
-                        await sse.send(json.dumps(self._web_events.data()))
-                        for k, v in data.items():
-                            await sse.send(v, event=k)
-                except Exception as error:
-                    print(f"Ошибка events: {error}")
-                    break
-                await asyncio.sleep(5)
+            if self._auth_basic(r):
+                sse = await web.EventSource.upgrade(r, w)
+                while True:
+                    try:
+                        health = self._health_handler()
+                        for key in self._events_list:
+                            if key in health:
+                                self._events_list[key] = health.get(key)
+
+                            if key in self._parameter_buffer.all():
+                                self._events_list[key] = self._parameter_buffer.get(key)
+
+                        await sse.send(json.dumps(self._events_list))
+
+                    except Exception as error:
+                        print(f"Ошибка events: {error}")
+                        break
+
+                    await asyncio.sleep(5)
 
     # Ресурсы микроконтроллера.
-    def _board_data(self):
+    def _board_data_set(self):
         # Return bad data in format [{"title": "foo", "value": "bar"}]
-        obj = {"info": {}}
-        obj["info"].update(self._parameter_buffer.all())
-        return obj
+        health = self._health_handler()
+        for key in self._board_data["info"]:
+            self._board_data["info"][key] = self._parameter_buffer.get(key)
+
+        self._board_data["info"]["Device ID"] = health.get("device_id")
 
     # -------------------------
     # Basic Authenticate

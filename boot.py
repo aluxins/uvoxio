@@ -3,3 +3,10 @@
 #esp.osdebug(None)
 #import webrepl
 #webrepl.start()
+
+import gc
+import machine
+
+gc.collect()
+
+print("Boot start")

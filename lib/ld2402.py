@@ -3,7 +3,6 @@ from machine import UART
 import struct
 
 
-
 class LD2402:
     FRAME_HEADER = b'\xFD\xFC\xFB\xFA'
     FRAME_TAIL   = b'\x04\x03\x02\x01'
@@ -22,7 +21,7 @@ class LD2402:
     def __init__(self, uart: UART):
         self.uart = uart
         self.buffer = b''
-        self.stream_raw = {}
+        self.data = {"distance" : 0}
         self._stream_status = False
         self.rx_buffer = bytearray()
 
@@ -35,13 +34,22 @@ class LD2402:
         return self.FRAME_HEADER + length + body + self.FRAME_TAIL
 
     async def _read_exact(self, n):
-        data = b''
-        while len(data) < n:
-            await asyncio.sleep(0)
-            chunk = self.uart.read(n - len(data))
+
+        buf = bytearray(n)
+        pos = 0
+
+        while pos < n:
+
+            chunk = self.uart.read(n - pos)
+
             if chunk:
-                data += chunk
-        return data
+                ln = len(chunk)
+                buf[pos:pos + ln] = chunk
+                pos += ln
+            else:
+                await asyncio.sleep_ms(0)
+
+        return buf
 
     async def _read_frame(self):
         # ищем заголовок
@@ -149,27 +157,28 @@ class LD2402:
     # -------------------------
     # DATA STREAM (ASYNC)
     # -------------------------
-    async def _reader(self, callback):
+    async def read(self, interval_ms=100):
+
+        buf = bytearray(128)
+
         while True:
-            if self._stream_status and self.uart.any():
-                chunk = self.uart.read()
-                if chunk:
-                    self.buffer += chunk
 
-                    while b'\n' in self.buffer:
-                        line, self.buffer = self.buffer.split(b'\n', 1)
+            if not self._stream_status:
+                await asyncio.sleep_ms(50)
+                continue
 
-                        try:
-                            line = line.decode().strip()
-                            data = self._parse_data(line)
-                            if data:
-                                self.stream_raw = data
-                                callback(self.stream_raw)
+            n = self.uart.readinto(buf)
 
-                        except Exception as e:
-                            print("Parse error:", e)
+            if n:
+                try:
+                    line = buf[:n].decode().strip()
+                    data = self._parse_data(line)
+                    if data:
+                        return data
+                except Exception:
+                    pass
 
-            await asyncio.sleep(0)  # важно!
+            await asyncio.sleep_ms(interval_ms)
 
     def _parse_data(self, line):
         parts = line.split(":")
@@ -180,13 +189,11 @@ class LD2402:
         val = parts[1].strip()
 
         if key == "distance":
-            return {"distance_cm": int(val)}
+            self.data["distance"] = int(val)
+            return self.data
 
         return None
-    
+
+
     def set_stream_status(self, activation: bool = True):
         self._stream_status = activation
-
-    def stream(self, callback):
-        self.set_stream_status(True)
-        asyncio.create_task(self._reader(callback))

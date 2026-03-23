@@ -135,7 +135,16 @@
     align-items: center;
     justify-content: space-around;
   }
-  
+
+  .status-bar div {
+    transition:
+        opacity 0.2s ease
+  }
+
+  .status-bar-item {
+    opacity: 0;
+  }
+
   .footer {
     color: #2878d4; 
     font-size: 12px;

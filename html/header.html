@@ -1,50 +1,88 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<title>Guardix 24G</title>
-<meta http-equiv="Cache-Control" content="no-cache">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="author" content="github.com/aluxins">
-<link rel="stylesheet" href="styles.css">
-<script>
-function initEvents () {
-    const sse = new EventSource('/events');
+    <title>Guardix 24G</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <meta http-equiv="Cache-Control" content="no-cache">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="github.com/aluxins">
+    <link rel="stylesheet" href="styles.css">
+    <script>
+        function initEvents() {
+            const sse = new EventSource('/events');
 
-    const out = document.querySelector('#out');
-    if (out) {
-        sse.onmessage = event => {
-            out.innerText = '';
-            const data = JSON.parse(event.data);
-            for (const key in data) {
-                const div = document.createElement('div');
-                div.innerHTML = '<b>' + key + '</b><br \>' + data[key];
-                out.appendChild(div);
+            const statusConfig = {
+                "wifi_rssi": {
+                    title: "WIFI",
+                    format: v => v + " dBm"
+                },
+                ram_percent: {
+                    title: "RAM",
+                    format: v => v + " %"
+                },
+                uptime: {
+                    title: "UP",
+                    format: v => {
+                        const d = v / 86400 | 0;
+                        const h = v / 3600 % 24 | 0;
+                        const m = v / 60 % 60 | 0;
+                        const s = v % 60;
+                        return `${d ? d + 'd ' : ''}${h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's'}`;
+                    }
+                },
+                card: {
+                    title: "CARD",
+                    format: v => v !== null  ? "🟢" : "⚪"
+                },
+                distance: {
+                    title: "RADAR",
+                    format: v => (v / 100) + " m"
+                }
+            };
+
+            sse.onmessage = e => {
+                const data = JSON.parse(e.data);
+                for (const key in data) {
+                    const div = document.getElementById(key);
+                    const cfg = statusConfig[key];
+                    if (div && cfg) {
+                        const value = cfg.format(data[key]);
+                        if (value !== div.innerHTML) {
+                            div.classList.add("status-bar-item");
+
+                            setTimeout(() => {
+                                div.innerHTML = value;
+                                div.classList.remove("status-bar-item");
+                            }, 180);
+                        }
+                    }
+
+                    if (key === "card") {
+                        handler_card(data[key])
+                    }
+                }
+            };
+
+            function handler_card(card) {
+                const input = document.querySelector('#key');
+                const item = document.getElementById(card);
+                if (input) {
+                    input.value = card;
+                }
+                if (item) {
+                    const elements = document.querySelectorAll('.key_select');
+                    elements.forEach(function (element) {
+                        element.classList.remove('key_select');
+                    });
+
+                    item.classList.add('key_select')
+                }
             }
         }
-    }
 
-    sse.addEventListener("key", (event) => {
-        const input = document.querySelector('#key');
-        const item = document.getElementById(event.data);
-        if (input) {
-            input.value = event.data;
-        }
-        if (item) {
-            var elements = document.querySelectorAll('.key_select');
-            elements.forEach(function(element) {
-                element.classList.remove('key_select');
-            });
-
-            item.classList.add('key_select')
-        }
-
-    });
-}
-
-window.addEventListener('load', initEvents);
-</script>
+        window.addEventListener('load', initEvents);
+    </script>
 </head>
 <body>
 <div class="container">
-</html>

@@ -19,8 +19,8 @@ import asyncio
     
     blinky = Blinky(led, list_blinky)
     
-    blinky.start("cycle_1")
-    blinky.stop("cycle_1")
+    blinky.enable("cycle_1")
+    blinky.disable("cycle_1")
     
 '''
 class Blinky:
@@ -37,13 +37,13 @@ class Blinky:
                 if self._debug: print("The structure list blinky is not valid.")
                 list_blinky = None
                 break
-        return list_blinky
+        return {k: list_blinky[k] for k in sorted(list_blinky)}
 
-    def start(self, name):
+    def enable(self, name):
         if name in self._list_blinky:
             self._list_blinky[name][2] = True
 
-    def stop(self, name):
+    def disable(self, name):
         if name in self._list_blinky:
             self._list_blinky[name][2] = False
 
@@ -52,20 +52,13 @@ class Blinky:
             return self._list_blinky[name][2]
         return None
 
-    async def _process(self):
+    async def flash(self):
         self._led.on()
 
-        while True:
-
-            for k in self._list_blinky:
-                if self._list_blinky[k][2]:
-                    self._led.off()
-                    await asyncio.sleep(self._list_blinky[k][0])
-                    self._led.on()
-                    await asyncio.sleep(self._list_blinky[k][1])
-                    break
-
-            await asyncio.sleep(0)
-
-    def run(self):
-        asyncio.create_task(self._process())
+        for k in self._list_blinky:
+            if self._list_blinky[k][2]:
+                self._led.off()
+                await asyncio.sleep(self._list_blinky[k][0])
+                self._led.on()
+                await asyncio.sleep(self._list_blinky[k][1])
+                break
