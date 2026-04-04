@@ -1,76 +1,91 @@
-function initEvents() {
-    const sse = new EventSource('/events');
+/*
+    Events functions.
+*/
 
-    const statusConfig = {
-        "wifi_rssi": {
-            title: "WIFI",
-            format: v => v + " dBm"
-        },
-        ram_percent: {
-            title: "RAM",
-            format: v => v + " %"
-        },
-        uptime: {
-            title: "UP",
-            format: v => {
-                const d = v / 86400 | 0;
-                const h = v / 3600 % 24 | 0;
-                const m = v / 60 % 60 | 0;
-                const s = v % 60;
-                return `${d ? d + 'd ' : ''}${h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's'}`;
+const eventSource = new EventSource('/events');
+
+const statusConfig = {
+    "wifi_rssi": {
+        title: "WIFI",
+        format: v => v + " dBm"
+    },
+    ram_percent: {
+        title: "RAM",
+        format: v => v + " %"
+    },
+    uptime: {
+        title: "UP",
+        format: v => {
+            const d = v / 86400 | 0;
+            const h = v / 3600 % 24 | 0;
+            const m = v / 60 % 60 | 0;
+            const s = v % 60;
+            return `${d ? d + 'd ' : ''}${h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's'}`;
+        }
+    },
+    card: {
+        title: "CARD",
+        format: v => v !== null ? "🟢" : "⚪"
+    },
+    distance: {
+        title: "RADAR",
+        format: v => (v / 100) + " m"
+    }
+};
+
+eventSource.onerror = function () {
+    if (this.readyState === EventSource.CONNECTING) {
+        console.log(`Reconnect Event Source (readyState=${this.readyState})...`);
+    } else {
+        console.error("Event Source error.");
+    }
+};
+
+eventSource.addEventListener("profiler", (event) => {
+    const data = JSON.parse(event.data);
+    console.log(data);
+});
+
+eventSource.addEventListener("status", (event) => {
+    const data = JSON.parse(event.data);
+    console.log(data);
+    for (const key in data) {
+        const div = document.getElementById(key);
+        const cfg = statusConfig[key];
+        if (div && cfg) {
+            const value = cfg.format(data[key]);
+            if (value !== div.innerHTML) {
+                div.classList.add("status-bar-item");
+
+                setTimeout(() => {
+                    div.innerHTML = value;
+                    div.classList.remove("status-bar-item");
+                }, 180);
             }
-        },
-        card: {
-            title: "CARD",
-            format: v => v !== null  ? "🟢" : "⚪"
-        },
-        distance: {
-            title: "RADAR",
-            format: v => (v / 100) + " m"
         }
-    };
 
-    sse.onmessage = e => {
-        const data = JSON.parse(e.data);
-        for (const key in data) {
-            const div = document.getElementById(key);
-            const cfg = statusConfig[key];
-            if (div && cfg) {
-                const value = cfg.format(data[key]);
-                if (value !== div.innerHTML) {
-                    div.classList.add("status-bar-item");
-
-                    setTimeout(() => {
-                        div.innerHTML = value;
-                        div.classList.remove("status-bar-item");
-                    }, 180);
-                }
-            }
-
-            if (key === "card") {
-                handler_card(data[key])
-            }
+        if (key === "card") {
+            handler_card(data[key]);
         }
-    };
+    }
+});
 
-    function handler_card(card) {
-        const input = document.querySelector('#key');
-        const item = document.getElementById(card);
-        if (input) {
-            input.value = card;
-        }
-        if (item) {
-            const elements = document.querySelectorAll('.key_select');
-            elements.forEach(function (element) {
-                element.classList.remove('key_select');
-            });
+function handler_card(card) {
+    const input = document.querySelector('#key');
+    const item = document.getElementById(card);
+    if (input) {
+        input.value = card;
+    }
+    if (item) {
+        const elements = document.querySelectorAll('.key_select');
+        elements.forEach(function (element) {
+            element.classList.remove('key_select');
+        });
 
-            item.classList.add('key_select')
-        }
+        item.classList.add('key_select')
     }
 }
 
-window.addEventListener('load', initEvents);
 
 /*
     Init Data functions.
@@ -78,33 +93,32 @@ window.addEventListener('load', initEvents);
 
 function initSecurityData() {
     if (typeof validate !== 'undefined') {
-    const parentForm = document.querySelector('#security');
-    const messageError = document.createElement('div');
+        const parentForm = document.querySelector('#security');
+        const messageError = document.createElement('div');
         let message = '';
-      switch(validate[0]) {
-        case 'invalid-old':
-          message = 'Введен неверный старый пароль.';
-          break;
-        case 'invalid-new':
-          message = 'Повтор нового пароля введён неверно.';
-          break;
-        case 'ok':
-          message = 'Пароль успешно изменен.';
-          break;
-        default:
-          message = '';
-          break;
-      }
-      if (message) {
-        messageError.innerText = message;
-        if (validate[0] !== 'ok') {
-            messageError.classList.add('error');
+        switch (validate[0]) {
+            case 'invalid-old':
+                message = 'Введен неверный старый пароль.';
+                break;
+            case 'invalid-new':
+                message = 'Повтор нового пароля введён неверно.';
+                break;
+            case 'ok':
+                message = 'Пароль успешно изменен.';
+                break;
+            default:
+                message = '';
+                break;
         }
-        else {
-            messageError.classList.add('success');
+        if (message) {
+            messageError.innerText = message;
+            if (validate[0] !== 'ok') {
+                messageError.classList.add('error');
+            } else {
+                messageError.classList.add('success');
+            }
+            parentForm.insertBefore(messageError, parentForm.firstChild)
         }
-        parentForm.insertBefore(messageError, parentForm.firstChild)
-      }
     }
 }
 
@@ -112,7 +126,9 @@ function initSecurityData() {
 // validate = [validate]
 function initSecurityUpdateData() {
     url = '/security?validate=' + validate[0];
-    setTimeout(() => { window.location.replace(url); }, 1000);
+    setTimeout(() => {
+        window.location.replace(url);
+    }, 1000);
 }
 
 
@@ -120,10 +136,10 @@ function initSecurityUpdateData() {
 function initIndexData() {
     const out = document.querySelector('#index_info');
     for (const key in info) {
-      const div = document.createElement('div');
-      div.className = 'info-item';
-      div.innerHTML = key + ': ' + info[key];
-      out.appendChild(div);
+        const div = document.createElement('div');
+        div.className = 'info-item';
+        div.innerHTML = key + ': ' + info[key];
+        out.appendChild(div);
     }
 }
 

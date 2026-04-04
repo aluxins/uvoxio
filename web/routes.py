@@ -249,19 +249,24 @@ class Routes:
             if self._auth.auth_basic(r):
                 sse = await web.EventSource.upgrade(r, w)
                 t0 = time.ticks_ms()
+                t1 = 0
                 while True:
                     dt = time.ticks_diff(time.ticks_ms(), t0)
-                    if dt >= 5000:
+                    if dt >= 5_000:
                         self._events_list_fill()
                         try:
-                            await sse.send(json.dumps(self._events_list))
+                            await sse.send(json.dumps(self._events_list), event="status")
+                            if t1 >= 60_000:
+                                await sse.send(json.dumps(self._get_parameters("Profiler report")), event="profiler")
+                                t1 = 0
                         except Exception as e:
                             print(e)
 
                         t0 = time.ticks_ms()
+                        t1 += dt
 
                     #await asyncio.sleep(5)
-                    await asyncio.sleep(0)
+                    await asyncio.sleep(0.1)
 
     def _events_list_fill(self):
         try:

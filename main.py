@@ -142,6 +142,7 @@ class EventBuffer(EventRingBuffer):
     EVT_RADAR_SERIAL = 7
     EVT_RADAR_DISTANCE = 8
     EVT_SET_RADAR_DISTANCE = 9
+    EVT_PROFILER_REPORT = 10
 
 bus = EventBuffer()
 
@@ -156,7 +157,7 @@ parameter_buffer = ParameterBuffer(DEBUG)
 # Supervisor + Profiler.
 # ---------------------------------------------------
 profiler = Profiler()
-sup = Supervisor(profiler, 8000, DEBUG)
+sup = Supervisor(bus, profiler, 8000, DEBUG)
 
 
 async def main():

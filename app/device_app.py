@@ -49,6 +49,9 @@ async def app_step(bus, event, blinky, parameter_buffer, set_distance_handler):
         if evt == bus.EVT_RADAR_DISTANCE:
             parameter_buffer.set('Radar distance', val)
 
+        if evt == bus.EVT_PROFILER_REPORT:
+            parameter_buffer.set("Profiler report", val)
+
 def parameter_init(parameter_buffer, version):
     parameter_buffer.set('IP-address', "")
     parameter_buffer.set('Version', version)
@@ -60,6 +63,8 @@ def parameter_init(parameter_buffer, version):
     parameter_buffer.set("Radar distance", 0)
     parameter_buffer.set("distance", 0)
     parameter_buffer.set("card", None)
+    parameter_buffer.set("card_time", 0)
+    parameter_buffer.set("Profiler report", None)
 
 async def device_app(bus, profiler, blinky, parameter_buffer, set_distance_handler, version):
 
