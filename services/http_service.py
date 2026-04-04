@@ -1,9 +1,9 @@
 from core.health import health_report
 import lib.aioweb as web
-from lib.routes import Routes
+from web.routes import Routes
 import uasyncio as asyncio
 
-async def http_service(bus, profiler, config, parameter_buffer, wifi):
+async def http_service(bus, profiler, wifi, config, get_parameters_handler):
 
     async def wifi_scan_handler(ssid=None, password=None):
         if ssid:
@@ -25,7 +25,7 @@ async def http_service(bus, profiler, config, parameter_buffer, wifi):
     # Server init.
     app = web.App(host='0.0.0.0', port=80)
     await app.serve()
-    routes = Routes(app, config, parameter_buffer, bus, wifi_scan_handler, health_handler)
+    routes = Routes(app, config, bus, wifi_scan_handler, health_handler, get_parameters_handler)
     routes.setup()
 
     while True:

@@ -137,17 +137,19 @@ class LD2402:
     async def set_agc(self):
         return await self.send_cmd(self.PARAM_AGC)
 
-    async def set_distance(self, distance, stream=False):
+    async def set_distance(self, distance):
         if 7 <= distance <= 100:
-            if stream:
+            stream_start = False
+            if self._stream_status:
                 self.set_stream_status(False)  # Остановка потока для сохранения параметров.
+                stream_start = True
                 await asyncio.sleep_ms(500)
             await self.enter_config()
             await self.write_param(self.PARAM_MAX_DISTANCE, distance)
             await self.save_params()
             current = await self.read_param(self.PARAM_MAX_DISTANCE)
             await self.exit_config()
-            if stream:
+            if stream_start:
                 await asyncio.sleep_ms(500)
                 self.set_stream_status(True)
             return current
@@ -159,7 +161,7 @@ class LD2402:
     # -------------------------
     async def read(self, interval_ms=100):
 
-        buf = bytearray(128)
+        buf = bytearray(256)
 
         while True:
 

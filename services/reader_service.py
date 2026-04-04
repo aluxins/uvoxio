@@ -1,11 +1,9 @@
 import uasyncio as asyncio
 
-async def reader_step(bus, reader):
-    card = await reader.read()
-    await bus.publish("reader_update", {"card": card})
-
+async def reader_step(reader, bus):
+    card = await reader.read(string_uid=True)
     if card:
-        await asyncio.sleep_ms(1000)
+        bus.push(bus.EVT_CARD_IN, card)
 
 async def reader_service(bus, profiler, reader):
     print("Starting reader service.")
@@ -13,4 +11,6 @@ async def reader_service(bus, profiler, reader):
 
     while True:
 
-        await profiler.profile("reader", reader_step, bus, reader)
+        await profiler.profile("reader", reader_step, reader, bus)
+
+        await asyncio.sleep_ms(0)

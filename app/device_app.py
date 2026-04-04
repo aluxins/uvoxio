@@ -1,52 +1,72 @@
 import uasyncio as asyncio
 from time import time
-from core.queue import Queue
+from machine import freq
+from sys import platform
 
-async def app_step(bus, queue, blinky, parameter_buffer):
-    event, data = await queue.get()
-
-    if event == 'reader_update' and data["card"]:
-        parameter_buffer.set("card", data["card"])
-        parameter_buffer.set("card_time", time())
-        blinky.enable("1_card_reader")
-
-    if event == 'radar_update' and data["distance"]:
-        parameter_buffer.set("distance", data["distance"])
-
-    if event == 'radar_info':
-        if data["radar_version"]:
-            parameter_buffer.set("Radar version", data["radar_version"])
-
-        if data["radar_serial"]:
-            parameter_buffer.set("Radar serial", data["radar_serial"])
-
-        if data["radar_distance"]:
-            parameter_buffer.set("Radar distance", data["radar_distance"])
-
-    if event == 'wifi':
-        if data["connected"]:
-            blinky.enable("2_wifi_connect")
-            blinky.disable("3_wifi_at_mode")
-        else:
-            blinky.enable("3_wifi_at_mode")
-            blinky.disable("2_wifi_connect")
+async def app_step(bus, event, blinky, parameter_buffer, set_distance_handler):
 
     # Для сброса прочитанной карты.
     if time() - parameter_buffer.get("card_time", 0) >= 2:
         parameter_buffer.set("card", None)
-        blinky.disable("1_card_reader")
+        blinky.disable("card_reader")
 
+    if bus.pop(event):
 
-async def device_app(bus, profiler, blinky, parameter_buffer):
-    queue = Queue()
+        evt = event[0]
+        val = event[1]
 
-    bus.subscribe("wifi", queue)
-    bus.subscribe("radar_info", queue)
-    bus.subscribe("radar_update", queue)
-    bus.subscribe("reader_update", queue)
+        if evt == bus.EVT_CARD_IN:
+            print("CARD:", val)
+            blinky.enable("card_reader")
+            parameter_buffer.set("card", val)
+            parameter_buffer.set("card_time", time())
 
+        if evt == bus.EVT_WIFI_CONNECT:
+            if val:
+                blinky.enable("wifi_connect")
+                blinky.disable("wifi_at_mode")
+            else:
+                blinky.enable("wifi_at_mode")
+                blinky.disable("wifi_connect")
+
+            parameter_buffer.set("WiFi connected", val)
+            print("WIFI CONNECTED", val)
+
+        if evt == bus.EVT_IP:
+            parameter_buffer.set('IP-address', val)
+            print("IP", val)
+
+        if evt == bus.EVT_RUNTIME_DISTANCE:
+            parameter_buffer.set('distance', val)
+
+        if evt == bus.EVT_SET_RADAR_DISTANCE:
+            parameter_buffer.set('Radar distance', await set_distance_handler(val))
+
+        if evt == bus.EVT_RADAR_VERSION:
+            parameter_buffer.set('Radar version', val)
+        if evt == bus.EVT_RADAR_SERIAL:
+            parameter_buffer.set('Radar serial', val)
+        if evt == bus.EVT_RADAR_DISTANCE:
+            parameter_buffer.set('Radar distance', val)
+
+def parameter_init(parameter_buffer, version):
+    parameter_buffer.set('IP-address', "")
+    parameter_buffer.set('Version', version)
+    parameter_buffer.set('Platform', platform)
+    parameter_buffer.set("Chip Frequency", f"{freq() // 1_000_000}MHz")
+    parameter_buffer.set("WiFi connected", False)
+    parameter_buffer.set("Radar version", "")
+    parameter_buffer.set("Radar serial", "")
+    parameter_buffer.set("Radar distance", 0)
+    parameter_buffer.set("distance", 0)
+    parameter_buffer.set("card", None)
+
+async def device_app(bus, profiler, blinky, parameter_buffer, set_distance_handler, version):
+
+    parameter_init(parameter_buffer, version)
+
+    event = [0, None]
     while True:
-
-        await profiler.profile("app", app_step, bus, queue, blinky, parameter_buffer)
+        await profiler.profile("app", app_step, bus, event, blinky, parameter_buffer, set_distance_handler)
 
         await asyncio.sleep_ms(0)

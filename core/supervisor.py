@@ -1,7 +1,6 @@
 import uasyncio as asyncio
 import gc
 import machine
-from core.profiler import Profiler
 
 class Supervisor:
 
@@ -33,7 +32,8 @@ class Supervisor:
     async def run(self):
         counter = 0
 
-        asyncio.create_task(self._profiler.sampler())
+        self.register("profiler", self._profiler.sampler, self._profiler)
+        #asyncio.create_task(self._profiler.sampler())
 
         while True:
 
@@ -50,7 +50,7 @@ class Supervisor:
                 self.tune_gc()
                 counter = 0
 
-                print(self._profiler.report())
+                if self.debug: print("Tasks:", [k for k in self.tasks], "\r\nProfiler", self._profiler.report())
 
             for name, task in self.tasks.items():
 

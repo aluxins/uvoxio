@@ -1,0 +1,19 @@
+  <div class="card">
+    <h1>Безопасность</h1>
+    <form id="security" method="POST" action="/security">
+        <div>
+        <br />
+          <label for="old">Введите старый пароль:</label>
+          <input required minlength="8" id="old" name="old" type="password" />
+        <br />
+        <br />
+          <label for="new">Введите новый пароль:</label>
+          <input required minlength="8" id="new" name="new" type="password" min="8" />
+        <br />
+        <br />
+          <label for="confirm">Повторите новый пароль:</label>
+          <input required minlength="8" id="confirm" name="confirm" type="password" />
+        </div>
+      <button type="submit">Сохранить</button>
+    </form>
+  </div>

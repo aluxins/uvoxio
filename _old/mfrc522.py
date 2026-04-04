@@ -3,7 +3,6 @@ from machine import Pin, SPI
 import time
 from core.queue import Queue
 
-
 class MFRC522:
 
     OK = 0
@@ -12,28 +11,27 @@ class MFRC522:
 
     REQIDL = 0x26
 
-    def __init__(self, spi: SPI, cs: Pin, rst: Pin):
+    def __init__(self, spi: SPI, cs: Pin, rst: Pin, irq: Pin = None):
 
         self.spi = spi
         self.cs = cs
         self.rst = rst
+        self.irq = irq
 
         self.cs.init(Pin.OUT, value=1)
         self.rst.init(Pin.OUT, value=1)
 
-        self._queue = Queue(5)
+        self._queue = Queue()
         self._running = False
-
-        self._last_uid = None
-        self._last_seen = 0
 
         self.init()
 
-    # ---------------- LOW LEVEL ----------------
+    # ---------- LOW LEVEL ----------
 
     def _wreg(self, reg, val):
         self.cs(0)
-        self.spi.write(bytearray([(reg << 1) & 0x7E, val]))
+        self.spi.write(bytearray([(reg << 1) & 0x7E]))
+        self.spi.write(bytearray([val]))
         self.cs(1)
 
     def _rreg(self, reg):
@@ -72,15 +70,13 @@ class MFRC522:
         if ~(self._rreg(0x14) & 0x03):
             self._set_bitmask(0x14, 0x03)
 
-    # ---------------- CARD OPS ----------------
+    # ---------- CARD OPS (sync) ----------
 
     def request(self, mode):
         self._wreg(0x0D, 0x07)
-        stat, recv, bits = self._tocard(0x0C, [mode])
-
+        (stat, recv, bits) = self._tocard(0x0C, [mode])
         if stat != self.OK or bits != 0x10:
             stat = self.ERR
-
         return stat, bits
 
     def anticoll(self):
@@ -88,7 +84,7 @@ class MFRC522:
         ser = [0x93, 0x20]
 
         self._wreg(0x0D, 0x00)
-        stat, recv, bits = self._tocard(0x0C, ser)
+        (stat, recv, bits) = self._tocard(0x0C, ser)
 
         if stat == self.OK:
             if len(recv) == 5:
@@ -102,7 +98,6 @@ class MFRC522:
         return stat, recv
 
     def _tocard(self, cmd, send):
-
         recv = []
         bits = 0
         stat = self.ERR
@@ -119,84 +114,73 @@ class MFRC522:
         if cmd == 0x0C:
             self._set_bitmask(0x0D, 0x80)
 
-        # Неблокирующее ожидание (ограниченный цикл)
-        for i in range(200):
-
+        i = 2000
+        while True:
             n = self._rreg(0x04)
-
-            if n & 0x30:
+            i -= 1
+            if i == 0 or (n & 0x30):
                 break
-
-            if i % 20 == 0:
-                time.sleep_us(50)  # маленькая пауза CPU
 
         self._clear_bitmask(0x0D, 0x80)
 
-        if i != 0:
+        if i:
             if (self._rreg(0x06) & 0x1B) == 0x00:
-
                 stat = self.OK
 
-                n = self._rreg(0x0A)
-                last_bits = self._rreg(0x0C) & 0x07
+                if n & 0x01:
+                    stat = self.NOTAGERR
 
-                if last_bits:
-                    bits = (n - 1) * 8 + last_bits
-                else:
-                    bits = n * 8
+                if cmd == 0x0C:
+                    n = self._rreg(0x0A)
+                    last_bits = self._rreg(0x0C) & 0x07
 
-                for _ in range(n):
-                    recv.append(self._rreg(0x09))
+                    if last_bits:
+                        bits = (n - 1) * 8 + last_bits
+                    else:
+                        bits = n * 8
 
+                    for _ in range(n):
+                        recv.append(self._rreg(0x09))
             else:
                 stat = self.ERR
 
         return stat, recv, bits
 
-    # ---------------- ASYNC ----------------
+    # ---------- ASYNC LAYER ----------
 
-    async def read(self, interval_ms=500):
+    async def _poll_task(self, interval_ms):
+        last_uid = None
 
         while self._running:
 
             stat, _ = self.request(self.REQIDL)
 
             if stat == self.OK:
-
                 stat, uid = self.anticoll()
 
                 if stat == self.OK:
-
                     uid_tuple = tuple(uid)
-                    '''now = time.ticks_ms()
 
-                    # анти-дребезг + защита от спама
-                    if (
-                        uid_tuple != self._last_uid or
-                        time.ticks_diff(now, self._last_seen) > 2000
-                    ):
-                        self._last_uid = uid_tuple
-                        self._last_seen = now
-
-                        try:
-                            await self._queue.put(self._uid_to_str(uid_tuple))
-                        except:
-                            pass'''
-
-                    return self._uid_to_str(uid_tuple)
+                    # анти-дребезг
+                    if uid_tuple != last_uid:
+                        last_uid = uid_tuple
+                        await self._queue.put(self._uidToString(uid_tuple))
 
             else:
-                self._last_uid = None
+                last_uid = None
 
             await asyncio.sleep_ms(interval_ms)
 
-    def _uid_to_str(self, uid):
-        return "".join("%02X" % i for i in uid)
+    def _uidToString(self, uid):
+        uid_string = ""
+        for i in uid:
+            uid_string = "%02X" % i + uid_string
+        return uid_string
 
-    async def start(self, interval_ms=500):
+    async def start(self, interval_ms=50):
         if not self._running:
             self._running = True
-            #asyncio.create_task(self._poll_task(interval_ms))
+            asyncio.create_task(self._poll_task(interval_ms))
 
     async def stop(self):
         self._running = False

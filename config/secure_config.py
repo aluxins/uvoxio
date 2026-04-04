@@ -47,10 +47,11 @@ class SecureConfig:
     SLOT_COUNT = 4 # Количество слотов.
     SAVE_INTERVAL = 10 # Интервал сохранения.
 
-    def __init__(self, prefix, password):
+    def __init__(self, password, prefix=None, path=None):
 
-        self.prefix = prefix
         self.password = password
+        self.prefix = prefix
+        self.path = path
 
         self._dirty = False
         self._last_save = 0
@@ -168,7 +169,7 @@ class SecureConfig:
     # ------------------------------------------------
 
     def _slot_file(self, n):
-        return "%s_%d.sec" % (self.prefix, n)
+        return "%s%s%d.sec" % (self.path + "/" if self.path else "", self.prefix + "_" if self.prefix else "", n)
 
     # ------------------------------------------------
     # load newest slot

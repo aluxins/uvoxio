@@ -95,9 +95,8 @@ class Profiler:
         return wrapper()
 
     # sampling памяти
-    async def sampler(self):
-
-        while True:
+    async def sampler(self, profiler):
+        async def profiler_step():
 
             free = gc.mem_free()
 
@@ -113,6 +112,9 @@ class Profiler:
                 self.samples.pop(0)
 
             await asyncio.sleep(1)
+
+        while True:
+            await profiler.profile("profiler", profiler_step)
 
     # отчёт
     def report(self):
