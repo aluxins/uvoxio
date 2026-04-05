@@ -162,7 +162,7 @@ sup = Supervisor(bus, profiler, 8000, DEBUG)
 
 async def main():
 
-    sup.register("app",     device_app,     bus, profiler, blinky, parameter_buffer, set_distance_handler, VERSION)
+    sup.register("app",     device_app,     bus, profiler, blinky, parameter_buffer, set_distance_handler, VERSION, DEBUG)
     sup.register("blinky",  blinky_service, bus, profiler, blinky)
     sup.register("wifi",    wifi_service,   bus, profiler, wifi)
     sup.register("radar",   radar_service,  bus, profiler, radar)

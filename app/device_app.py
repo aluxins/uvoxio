@@ -1,7 +1,16 @@
 import uasyncio as asyncio
 from time import time
-from machine import freq
+from machine import freq, reset
 from sys import platform
+
+# Проверка инициализации при запуске.
+async def init_check(parameter_buffer, debug):
+    if debug: print('Init check: start.')
+    await asyncio.sleep(60)
+    for k in ['Radar distance', 'distance']:
+        if not parameter_buffer.get(k):
+            reset()
+    if debug: print('Init check: OK.')
 
 async def app_step(bus, event, blinky, parameter_buffer, set_distance_handler):
 
@@ -10,6 +19,7 @@ async def app_step(bus, event, blinky, parameter_buffer, set_distance_handler):
         parameter_buffer.set("card", None)
         blinky.disable("card_reader")
 
+    # Обработка событий.
     if bus.pop(event):
 
         evt = event[0]
@@ -66,9 +76,11 @@ def parameter_init(parameter_buffer, version):
     parameter_buffer.set("card_time", 0)
     parameter_buffer.set("Profiler report", None)
 
-async def device_app(bus, profiler, blinky, parameter_buffer, set_distance_handler, version):
+async def device_app(bus, profiler, blinky, parameter_buffer, set_distance_handler, version, debug):
 
     parameter_init(parameter_buffer, version)
+
+    check = asyncio.create_task(init_check(parameter_buffer, debug))
 
     event = [0, None]
     while True:
