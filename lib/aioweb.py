@@ -78,6 +78,7 @@ class App:
         self.host = host
         self.port = port
         self.handlers = []
+        self.server = None
 
     def route(self, path, methods=['GET']):
         def wrapper(handler):
@@ -103,7 +104,25 @@ class App:
         await w.wait_closed()
 
     async def serve(self):
-        await asyncio.start_server(self._dispatch, self.host, self.port)
+        """Run web-server"""
+        while True:
+
+            try:
+
+                self.server = await asyncio.start_server(
+                    self._dispatch,
+                    self.host,
+                    self.port
+                )
+
+                while True:
+                    await asyncio.sleep(60)
+
+            except Exception as e:
+
+                print("Web server error:", e)
+
+                await asyncio.sleep(5)
 
 
 class WebSocket:
