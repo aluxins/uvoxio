@@ -1,63 +1,67 @@
-import time
 import gc
+import time
 import uasyncio as asyncio
 
 
 class Profiler:
+    """
+    Профилировщик асинхронных задач и памяти.
+
+    Внутренняя статистика задачи:
+
+        - calls
+            Количество выполненных вызовов.
+
+        - total_us
+            Суммарное время выполнения всех вызовов
+            (wall-clock time, включая await).
+
+        - max_runtime_us
+            Максимальное время одного вызова.
+
+        - mem_delta
+            Накопленное изменение свободной памяти.
+
+            dm > 0:
+                свободной памяти стало меньше.
+
+            dm < 0:
+                свободной памяти стало больше.
+
+        - max_mem_delta
+            Максимальное абсолютное изменение памяти
+            за один вызов функции.
+    """
+
+    # Размер кольцевого буфера.
+    RAM_SAMPLING = 60
 
     def __init__(self):
 
         self.tasks = {}
 
-        self.mem_min = 10**9
-        self.mem_max = 0
+        free = gc.mem_free()
 
-        self.samples = []
+        self.mem_min = free
+        self.mem_max = free
 
-    # регистрация async задачи
-    def wrap(self, name, coro_func):
+        # Кольцевой буфер выборки свободной памяти
+        self.samples = [0] * self.RAM_SAMPLING
+        self.sample_pos = 0
 
-        async def runner(*args, **kwargs):
-
-            while True:
-
-                t0 = time.ticks_us()
-                m0 = gc.mem_free()
-
-                await coro_func(*args, **kwargs)
-
-                dt = time.ticks_diff(time.ticks_us(), t0)
-                dm = m0 - gc.mem_free()
-
-                stat = self.tasks.get(name)
-
-                if not stat:
-                    stat = {
-                        "calls": 0,
-                        "cpu_us": 0,
-                        "max_us": 0,
-                        "mem_delta": 0,
-                        "max_mem_delta": 0,
-                    }
-                    self.tasks[name] = stat
-
-                stat["calls"] += 1
-                stat["cpu_us"] += dt
-
-                if dt > stat["max_us"]:
-                    stat["max_us"] = dt
-
-                stat["mem_delta"] += dm
-
-                if abs(dm) > stat["max_mem_delta"]:
-                    stat["max_mem_delta"] = dm
-
-                # важно для watchdog
-                await asyncio.sleep_ms(0)
-
-        return runner
+        self._report = {
+            "ram_free": 0,
+            "ram_alloc": 0,
+            "ram_min": 0,
+            "ram_max": 0,
+            "ram_free_avg": 0,
+            "tasks": {}
+        }
 
     def profile(self, name, func, *args):
+        """
+        Профилировать выполнение корутины.
+        """
 
         async def wrapper():
 
@@ -66,37 +70,50 @@ class Profiler:
 
             await func(*args)
 
-            dt = time.ticks_diff(time.ticks_us(), t0)
+            dt = time.ticks_diff(
+                time.ticks_us(),
+                t0
+            )
+
             dm = m0 - gc.mem_free()
 
             stat = self.tasks.get(name)
 
-            if not stat:
+            if stat is None:
+
                 stat = {
                     "calls": 0,
-                    "cpu_us": 0,
-                    "max_us": 0,
+                    "total_us": 0,
+                    "max_runtime_us": 0,
                     "mem_delta": 0,
-                    "max_mem_delta": 0,
+                    "max_mem_delta": 0
                 }
+
                 self.tasks[name] = stat
 
             stat["calls"] += 1
-            stat["cpu_us"] += dt
+            stat["total_us"] += dt
 
-            if dt > stat["max_us"]:
-                stat["max_us"] = dt
+            if dt > stat["max_runtime_us"]:
+                stat["max_runtime_us"] = dt
 
             stat["mem_delta"] += dm
 
+            # Максимальное абсолютное изменение памяти
             if abs(dm) > stat["max_mem_delta"]:
-                stat["max_mem_delta"] = dm
+                stat["max_mem_delta"] = abs(dm)
 
         return wrapper()
 
-    # sampling памяти
-    async def sampler(self, profiler):
-        async def profiler_step():
+    async def sampler(self, bus, profiler):
+        """
+        Периодическая выборка свободной памяти.
+
+        Заполняет кольцевой буфер фиксированного размера,
+        не создавая новых объектов во время работы.
+        """
+
+        async def sampling_step():
 
             free = gc.mem_free()
 
@@ -106,41 +123,128 @@ class Profiler:
             if free > self.mem_max:
                 self.mem_max = free
 
-            self.samples.append(free)
+            self.samples[self.sample_pos] = free
 
-            if len(self.samples) > 60:
-                self.samples.pop(0)
+            self.sample_pos = (
+                self.sample_pos + 1
+            ) % self.RAM_SAMPLING
 
             await asyncio.sleep(1)
 
         while True:
-            await profiler.profile("profiler", profiler_step)
+            await self.profile(
+                "ram_sampling",
+                sampling_step
+            )
 
-    # отчёт
+    def get_samples(self):
+        """
+        Возвращает выборку памяти
+        в хронологическом порядке.
+        """
+
+        pos = self.sample_pos
+
+        return (
+            self.samples[pos:]
+            + self.samples[:pos]
+        )
+
     def report(self):
+        """
+        Получить отчёт профилировщика.
 
-        gc.collect()
+        - ram_free
+            Значение свободной память в текущий момент.
 
-        report = {
-            "ram_free": gc.mem_free(),
-            "ram_alloc": gc.mem_alloc(),
-            "ram_min": self.mem_min,
-            "ram_max": self.mem_max,
-            "tasks": {}
-        }
+        - ram_alloc
+            Значение занятой память в текущий момент.
+
+        - ram_min / ram_max
+            Минимальное и максимальное значения свободной памяти
+            за все время работы устройства.
+
+        - ram_free_avg
+            Среднее значение свободной памяти, накопленное в кольцевом
+            буфере за определенное время работы устройства (определяется,
+            исходя из размера буфера и длительности одной итерации
+            основного цикла супервизора).
+
+        Task:
+            - calls
+                Количество выполненных вызовов профилируемой функции или
+                шага задачи. Показывает, сколько раз задача была выполнена
+                за время работы устройства.
+
+            - avg_runtime_us
+                Среднее время выполнения одного вызова в микросекундах.
+                Вычисляется как: total_us / calls
+
+                Это не чистое время работы CPU, а полное время выполнения
+                корутины (wall-clock time), включая все операции await.
+
+            - max_runtime_us
+                Максимальное время выполнения одного вызова в микросекундах.
+
+            - mem_total
+                Суммарное изменение свободной памяти за все вызовы задачи.
+
+                Положительное значение mem_total > 0 означает, что задача
+                в целом потребляет память.
+
+                Отрицательное значение mem_total < 0 означает, что за время
+                выполнения задачи памяти освобождается больше, чем выделяется.
+
+                Это накопительный показатель и не отражает текущее
+                потребление памяти задачей.
+
+            - mem_peak
+                Максимальное абсолютное изменение свободной памяти за один
+                вызов задачи. Показывает наиболее "тяжёлый" по памяти запуск
+                функции.
+        """
+
+        self._report["ram_free"] = gc.mem_free()
+        self._report["ram_alloc"] = gc.mem_alloc()
+        self._report["ram_min"] = self.mem_min
+        self._report["ram_max"] = self.mem_max
+        self._report["ram_free_avg"] = \
+            (sum(self.samples) // self.RAM_SAMPLING) if self.samples[self.RAM_SAMPLING-1] != 0 else -1
 
         for name, stat in self.tasks.items():
 
-            avg = 0
-            if stat["calls"]:
-                avg = stat["cpu_us"] // stat["calls"]
+            report = self._report["tasks"].get(name)
 
-            report["tasks"][name] = {
-                "calls": stat["calls"],
-                "avg_us": avg,
-                "max_us": stat["max_us"],
-                "mem_total": stat["mem_delta"],
-                "mem_peak": stat["max_mem_delta"],
-            }
+            if report is None:
 
-        return report
+                report = {
+                    "calls": 0,
+                    "avg_runtime_us": 0,
+                    "max_runtime_us": 0,
+                    "mem_total": 0,
+                    "mem_peak": 0
+                }
+
+                self._report["tasks"][name] = report
+
+            report["calls"] = stat["calls"]
+
+            report["avg_runtime_us"] = (
+                stat["total_us"] // stat["calls"]
+                if stat["calls"]
+                else 0
+            )
+
+            report["max_runtime_us"] = (
+                stat["max_runtime_us"]
+            )
+
+            report["mem_total"] = (
+                stat["mem_delta"]
+            )
+
+            report["mem_peak"] = (
+                stat["max_mem_delta"]
+            )
+
+        return self._report
