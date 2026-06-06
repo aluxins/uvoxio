@@ -5,7 +5,11 @@
 #webrepl.start()
 
 import gc
-import machine
+import sys
+
+# Fix - ImportError: no module named 'umqtt.robust2'
+# https://github.com/fizista/micropython-umqtt.robust2#problems-and-solutions
+sys.path.reverse()
 
 gc.collect()
 
