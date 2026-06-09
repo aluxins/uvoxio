@@ -4,9 +4,9 @@ import ujson
 import os
 
 class MQTTAsync:
-    def __init__(self, config, event_bus, debug=False):
+    def __init__(self, config, callback, debug=False):
         self.config = config
-        self.event_bus = event_bus
+        self._callback = callback
         self._debug = debug
 
         self.client = None
@@ -35,34 +35,16 @@ class MQTTAsync:
         )
 
     # ------------------------
-    # MESSAGE HANDLER
-    # ------------------------
-
-    def _on_message(self, topic, msg, retained, qos):
-        topic = topic.decode()
-        msg = msg.decode()
-
-        try:
-            msg = ujson.loads(msg)
-        except:
-            pass
-
-        self.event_bus.push(self.event_bus.EVT_MQTT_IN, {
-            "topic": topic,
-            "payload": msg,
-            "retained": retained,
-            "qos": qos
-        })
-
-    # ------------------------
     # CONNECT
     # ------------------------
 
     async def start(self):
+        if self._debug: print("MQTT started")
+
         self.client = self._create_client()
 
         # подписка на callback
-        self.client.set_callback(self._on_message)
+        self.client.set_callback(self._callback)
 
         # подключение (robust2 сам держит reconnect)
         self.client.connect()
@@ -70,9 +52,6 @@ class MQTTAsync:
         # подписки
         for topic, qos in self.config.get("subs", []):
             self.client.subscribe(topic, qos)
-
-        self.event_bus.push("EVT_MQTT_CONNECTED", True)
-        if self._debug: print("MQTT started")
 
         # запускаем фоновые задачи
 
@@ -91,10 +70,10 @@ class MQTTAsync:
         topic, payload = self._prepare(topic, payload)
 
         if self.client.is_conn_issue():
-            if self._debug: print("MQTT УПАЛ")
+            if self._debug: print("MQTT disconnected")
             # сеть упала → в очередь
             self._enqueue(topic, payload, retain, qos)
-            if self._debug: print("В ОЧЕРЕДИ", len(self.queue))
+            if self._debug: print("Queue stat: ", len(self.queue))
             return False
 
         return self.client.publish(topic, payload, retain=retain, qos=qos)
