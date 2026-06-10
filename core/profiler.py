@@ -58,6 +58,19 @@ class Profiler:
             "tasks": {}
         }
 
+    @staticmethod
+    def _new_task_stat():
+        """
+        Создать пустую статистику задачи.
+        """
+        return {
+            "calls": 0,
+            "total_us": 0,
+            "max_runtime_us": 0,
+            "mem_delta": 0,
+            "max_mem_delta": 0
+        }
+
     def profile(self, name, func, *args):
         """
         Профилировать выполнение корутины.
@@ -80,14 +93,7 @@ class Profiler:
             stat = self.tasks.get(name)
 
             if stat is None:
-
-                stat = {
-                    "calls": 0,
-                    "total_us": 0,
-                    "max_runtime_us": 0,
-                    "mem_delta": 0,
-                    "max_mem_delta": 0
-                }
+                stat = self._new_task_stat()
 
                 self.tasks[name] = stat
 
@@ -249,3 +255,59 @@ class Profiler:
             )
 
         return self._report
+
+    def reset(self, name=None, reset_memory=False):
+        """
+        Сброс статистики.
+
+        Args:
+            name:
+                Имя задачи.
+
+                None:
+                    сбросить статистику всех задач.
+
+            reset_memory:
+                Сбросить также статистику памяти
+                и кольцевой буфер выборки.
+        Returns:
+            True:
+                Сброс выполнен.
+
+            False:
+                Указанная задача не найдена.
+        """
+
+        #
+        # Сброс всех задач
+        #
+        if name is None:
+
+            self.tasks.clear()
+
+            self._report["tasks"].clear()
+
+            if reset_memory:
+                free = gc.mem_free()
+
+                self.mem_min = free
+                self.mem_max = free
+
+                self.samples = [0] * self.RAM_SAMPLING
+
+                self.sample_pos = 0
+
+            return True
+
+        #
+        # Сброс одной задачи
+        #
+        if name not in self.tasks:
+            return False
+
+        self.tasks[name] = self._new_task_stat()
+
+        if name in self._report["tasks"]:
+            del self._report["tasks"][name]
+
+        return True
