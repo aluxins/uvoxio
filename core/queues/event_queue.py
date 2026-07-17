@@ -1,0 +1,131 @@
+"""
+Очередь событий.
+
+Используется для передачи событий между сервисами
+и драйверами устройства.
+
+Каждый элемент очереди состоит из двух полей:
+
+    (event_type, event_data)
+
+где
+
+    event_id - код события;
+    event_data - произвольные данные события.
+
+Очередь реализована в виде кольцевого буфера,
+поэтому операции push() и pop() выполняются за O(1)
+без перераспределения памяти.
+"""
+from core.queues.event import Event
+from core.queues.fifo_queue import FIFOQueue
+
+
+class EventQueue(FIFOQueue):
+    """
+    FIFO-очередь событий.
+
+    Формат элемента:
+
+        (
+            event_type,
+            event_data
+        )
+
+    Использование:
+
+        EVT_WIFI_CONNECT = 1
+
+        bus = EventRingBuffer()
+
+        bus.push(EVT_WIFI_CONNECTED, True)
+
+        event = [0, None]
+
+        if bus.pop(event):
+
+            evt = event[0]
+            data = event[1]
+
+            if evt == EVT_WIFI_CONNECT:
+                print(val)
+    """
+
+    def __init__(self, capacity=10):
+        """
+        Создать очередь событий.
+
+        Args:
+            capacity (int):
+                Максимальное количество событий.
+        """
+        super().__init__(capacity)
+
+        self._types = [0] * capacity
+        self._data = [None] * capacity
+
+    def clear(self):
+        """
+        Полностью очистить очередь.
+        """
+        for i in range(self._capacity):
+            self._types[i] = 0
+            self._data[i] = None
+
+        super().clear()
+
+    def push(self, event_type, event_data):
+        """
+        Добавить событие.
+
+        Args:
+            event_type (int):
+                Код события.
+
+            event_data:
+                Данные события.
+
+        Returns:
+            bool
+
+            True  - событие успешно добавлено.
+            False - очередь заполнена.
+        """
+        if self.is_full():
+            return False
+
+        self._types[self._tail] = event_type
+        self._data[self._tail] = event_data
+
+        self._tail = (self._tail + 1) % self._capacity
+        self._size += 1
+
+        return True
+
+    def pop(self, event: Event):
+        """
+        Извлечь первое событие.
+
+        Args:
+            event (Event):
+                Контейнер события.
+
+        Returns:
+            bool
+
+            True  - событие получено.
+            False - очередь пуста.
+        """
+        if self.is_empty():
+            return False
+
+        event.id = self._types[self._head]
+        event.data = self._data[self._head]
+
+        self._types[self._head] = 0
+        self._data[self._head] = None
+
+        self._head = (self._head + 1) % self._capacity
+        self._size -= 1
+
+        return True
