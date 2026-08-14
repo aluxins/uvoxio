@@ -2,78 +2,119 @@ import uasyncio as asyncio
 import gc
 import machine
 from core.profiler import Profiler
+from core.service import Service, ServiceState
 
 
 class Supervisor:
     """
     Супервизор.
 
-    Регистрирует, запускает асинхронные задачи.
-    Следит за состоянием задач - перезапускает в
-    случае падения.
+    Регистрирует и запускает асинхронные задачи.
 
-    Контролирует состояние RAM - оптимизирует и
-    запускает сборщик мусора при необходимости.
-    Создает объект watchdog timer для контроля
-    зависших  задач.
+    Следит за состоянием задач и перезапускает
+    их в случае остановки.
 
-    Устройство будет перезагружено, когда время
-    работы асинхронной задачи превысит значение,
-    указанное в timeout (ms).
+    Контролирует состояние RAM и запускает
+    сборщик мусора при необходимости.
 
-    Example::
+    Настраивает автоматический порог GC.
 
-    sup = Supervisor(bus, timeout=5000, debug=False)
+    Создает watchdog timer для контроля
+    зависания системы.
 
-    async def main():
-
-        # Registering Tasks.
-        sup.register("task_1", service, bus, arg_1, arg_2, ...)
-        sup.register("task_2", service, bus, arg_1, arg_2, ...)
-
-        await asyncio.create_task(sup.run())
-
-    if __name__ == "__main__":
-    asyncio.run(main())
-
+    Устройство будет перезагружено, если watchdog
+    не будет обслужен в течение timeout.
     """
 
-    # Минимальный объем оперативной памяти для запуска сборщика мусора.
-    MIN_RAM = 25000
+    # Минимальный объем свободной RAM,
+    # при котором выполняется принудительный GC.
+    MIN_RAM = 12 * 1024
 
-    # Временная задержка итераций основного цикла супервизора.
+    # Период основного цикла Supervisor, сек.
     SLEEP = 3
 
-    # Минимальный прирост выделенной памяти между запусками GC.
-    # Не позволяет сборщику мусора запускаться слишком часто, чтобы избежать GC storm.
+    # Минимальный объем новых аллокаций до
+    # автоматического запуска GC.
+    #
+    # Ограничивает слишком частые автоматические
+    # сборки мусора.
     MIN_STEP_GC = 8192
 
-    def __init__(self, bus, timeout=5000, debug=False):
-        self.debug = debug
-        self.tasks = {}
-        self.wdt = machine.WDT(timeout=timeout) if not self.debug else None
+    # Пороговое значение, при достижении которого
+    # автоматически вызывается gc.collect().
+    GC_THRESHOLD = 16 * 1024
+
+    def __init__(
+        self,
+        bus,
+        timeout=5000,
+        debug=False,
+        auto_threshold = False
+    ):
+
         self._bus = bus
+        self._auto_threshold = auto_threshold
+        self.debug = debug
+
+        self.services = {}
+
+        self.wdt = (
+            machine.WDT(timeout=timeout)
+            if not self.debug
+            else None
+        )
+
         self._profiler = Profiler()
 
-    def register(self, name, func, *args):
+        gc.threshold(self.GC_THRESHOLD)
 
-        self.start(name, func, *args)
+    def register(self, service: Service):
+        """
+        Регистрация сервиса.
+        """
 
-    def start(self, name, coro_factory, *args):
+        if service.COORDINATOR:
+            service.service = self.service
 
-        self.stop(name)
+        service.bus = self._bus
+        service.profiler = self._profiler
+        service.debug = self.debug
 
-        task_args = (self._bus, self._profiler) + args
+        self.services[service.NAME] = {
 
-        self.tasks[name] = {
-            "factory": coro_factory,
-            "args": task_args,
-            "task": self._create_task(coro_factory, *task_args)
+            "service": service,
+
+            "task": None
         }
+
+    def _dependencies_ready(self, service):
+        """
+        Проверка зависимостей.
+        """
+
+        for dep in service.DEPENDS:
+
+            if self.services[dep]["service"].state != ServiceState.RUNNING:
+                if self.debug: print(f"The '{service.NAME}' service is waiting for '{dep}' dependency.")
+                return False
+
+        return True
+
+    def service(self, name) -> Service | None:
+        """
+        Получить сервис.
+        """
+
+        item = self.services.get(name)
+
+        if item:
+            return item["service"]
+
+        return None
 
     def stop(self, name):
 
-        item = self.tasks.get(name)
+        item = self.services.get(name)
 
         if item:
             item["task"].cancel()
@@ -82,92 +123,153 @@ class Supervisor:
 
         self.stop(name)
 
-        item = self.tasks.get(name)
+        item = self.services.get(name)
 
         if item:
-            item["task"] = self._create_task(item["factory"], *item["args"])
 
-    def _create_task(self, coro_factory, *args):
-        return asyncio.create_task(coro_factory(*args))
+            self._start(item)
 
     async def run(self):
-        counter = 0
 
-        self.register("ram_sampling", self._profiler.sampler)
+        counter = 0
 
         while True:
 
             counter += 1
 
+            #
+            # Проверка свободной RAM.
+            #
             free = gc.mem_free()
 
-            # Запуск сборщика мусора.
+            #
+            # Принудительный запуск GC.
+            #
+            # Само решение принимает Supervisor,
+            # а Profiler выполняет gc.collect()
+            # и одновременно собирает статистику.
+            #
             if free < self.MIN_RAM:
-                if self.debug: print(f"LOW RAM < {free}")
-                gc.collect()
+
+                if self.debug:
+                    print(
+                        "LOW RAM <",
+                        free
+                    )
+
+                self._profiler.collect_gc()
+
+                if self._auto_threshold:
+                    self._tune_gc()
+
                 await asyncio.sleep_ms(0)
 
-            # Порог автоматического запуска сборщика мусора.
+            #
+            # Формирование отчета Profiler.
+            #
             if counter >= 5:
-                self._tune_gc()
+
                 counter = 0
 
-                # Отчет профилировщика.
-                report = self._profiler.report()
-                self._bus.push(self._bus.EVT_PROFILER_REPORT, report)
-                if self.debug: print(
-                    "Tasks:", [f'{k}: ' + str(not self.tasks[k]["task"].done()) for k in self.tasks],
-                    "\r\nProfiler", report,
-                    "\r\nRAM", self._profiler.get_samples()
+                report = (
+                    self._profiler.report()
                 )
 
-            # Проверка работы асинхронных задач и перезапуск в случае остановки.
-            for name, item in self.tasks.items():
+                self._bus.push(
+                    self._bus.EVT_PROFILER_REPORT,
+                    report
+                )
 
-                if item["task"].done():
+                if self.debug:
+                    print(
+                        "Tasks:", [f'{k}: ' + str(not self.services[k]["task"].done()) for k in self.services],
+                        "\r\nProfiler", report,
+                        "\r\nRAM", self._profiler.get_samples()
+                    )
 
-                    if self.debug: print("Restart task", name)
+            #
+            # Запуск задач.
+            #
+            for item in self.services.values():
+
+                if item["task"] is not None:
+                    continue
+
+                self._start(item)
+
+            #
+            # Проверка состояния задач.
+            #
+            for name, item in self.services.items():
+
+                if item["task"] is not None and item["task"].done():
+
+                    if self.debug:
+                        print(
+                            "Restart task",
+                            name
+                        )
 
                     self.restart(name)
 
-                    await asyncio.sleep_ms(0)
+                    await asyncio.sleep_ms(10)
 
+            #
+            # Watchdog.
+            #
             if self.wdt:
                 self.wdt.feed()
 
-            await asyncio.sleep(self.SLEEP)
+            await asyncio.sleep(
+                self.SLEEP
+            )
 
+    def _start(self, item):
+
+        service = item["service"]
+
+        if self._dependencies_ready(service):
+
+            item["task"] = asyncio.create_task(
+                service.run()
+            )
 
     def _tune_gc(self):
         """
-        Адаптивная настройка порога автоматического запуска
-        сборщика мусора.
-
-        В MicroPython GC может запускаться слишком часто при
-        нехватке памяти, что приводит к так называемому "GC storm"
-        - частым паузам на сборку мусора и нестабильным задержкам
-        выполнения задач.
+        Адаптивная настройка порога автоматического
+        запуска Garbage Collector если auto_threshold=True.
 
         Алгоритм:
-        1. Получает текущий объём занятой и свободной памяти.
-        2. Вычисляет новый порог GC как:
-               allocated_memory + max(free_memory / 4, MIN_STEP_GC)
-        3. Если свободной памяти много, GC будет запускаться реже.
-        4. Если свободной памяти мало, используется минимальный
-        шаг MIN_STEP_GC, чтобы избежать слишком частых запусков GC.
 
-        Такой подход позволяет:
-        - уменьшить фрагментацию памяти;
-        - снизить вероятность Out Of Memory;
-        - избежать GC storm;
-        - сделать работу uasyncio-сервисов более предсказуемой.
+            1. Получаем текущий объем занятой
+               и свободной памяти.
+
+            2. Вычисляем следующий порог:
+
+               alloc + max(
+                   free // 4,
+                   MIN_STEP_GC
+               )
+
+            3. Если свободной памяти много,
+               GC запускается реже.
+
+            4. При малом количестве RAM минимальный
+               шаг ограничивается MIN_STEP_GC.
+
+        Это позволяет снизить вероятность слишком
+        частых автоматических запусков GC.
         """
 
         free = gc.mem_free()
         alloc = gc.mem_alloc()
 
-        # Следующий GC будет запущен после выделения дополнительной памяти:
-        # либо 25% от свободной памяти, либо минимум min_step байт.
-        threshold = alloc + max(free // 4, self.MIN_STEP_GC)
+        threshold = (
+            alloc
+            + max(
+                free // 4,
+                self.MIN_STEP_GC
+            )
+        )
 
         gc.threshold(threshold)
