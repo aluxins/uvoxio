@@ -1,25 +1,23 @@
 import gc
 import time
-import uasyncio as asyncio
 
 
 class Profiler:
     """
-    Профилировщик асинхронных задач и памяти.
+    Профилировщик асинхронных задач, памяти и Garbage Collector.
 
-    Внутренняя статистика задачи:
+    Статистика задач:
 
-        - calls
+        calls
             Количество выполненных вызовов.
 
-        - total_us
-            Суммарное время выполнения всех вызовов
-            (wall-clock time, включая await).
+        total_us
+            Суммарное wall-clock время выполнения.
 
-        - max_runtime_us
+        max_runtime_us
             Максимальное время одного вызова.
 
-        - mem_delta
+        mem_delta
             Накопленное изменение свободной памяти.
 
             dm > 0:
@@ -28,13 +26,22 @@ class Profiler:
             dm < 0:
                 свободной памяти стало больше.
 
-        - max_mem_delta
-            Максимальное абсолютное изменение памяти
-            за один вызов функции.
+        max_mem_delta
+            Максимальное абсолютное изменение свободной памяти
+            за один вызов.
+
+    Статистика GC относится только к принудительным вызовам
+    gc.collect(), выполненным через collect_gc().
+
+    Автоматические сборки GC, инициированные MicroPython через
+    gc.threshold(), непосредственно отследить невозможно.
     """
 
-    # Размер кольцевого буфера.
+    # Размер кольцевого буфера выборки свободной памяти.
     RAM_SAMPLING = 60
+
+    # Шаг выборки свободной памяти в ms.
+    SAMPLING_STEP = 1_000
 
     def __init__(self):
 
@@ -42,19 +49,64 @@ class Profiler:
 
         free = gc.mem_free()
 
+        #
+        # RAM statistics
+        #
         self.mem_min = free
         self.mem_max = free
 
-        # Кольцевой буфер выборки свободной памяти
+        # Кольцевой буфер выборки свободной памяти.
         self.samples = [0] * self.RAM_SAMPLING
         self.sample_pos = 0
+        self.sample_time = time.ticks_ms()
 
+        #
+        # GC statistics
+        #
+        self.gc_calls = 0
+
+        self.gc_total_us = 0
+        self.gc_max_us = 0
+
+        self.gc_reclaimed_total = 0
+        self.gc_reclaimed_max = 0
+
+        self.gc_before_min = free
+
+        self.gc_last_before = free
+        self.gc_last_after = free
+        self.gc_last_reclaimed = 0
+        self.gc_last_us = 0
+
+        #
+        # Объект отчета переиспользуется, чтобы report()
+        # не создавал каждый раз новый большой словарь.
+        #
         self._report = {
             "ram_free": 0,
             "ram_alloc": 0,
             "ram_min": 0,
             "ram_max": 0,
             "ram_free_avg": 0,
+
+            "gc": {
+                "calls": 0,
+
+                "last_us": 0,
+                "avg_us": 0,
+                "max_us": 0,
+
+                "last_before": 0,
+                "last_after": 0,
+
+                "last_reclaimed": 0,
+                "reclaimed_avg": 0,
+                "reclaimed_max": 0,
+
+                "before_min": 0,
+                "threshold": 0,
+            },
+
             "tasks": {}
         }
 
@@ -63,6 +115,7 @@ class Profiler:
         """
         Создать пустую статистику задачи.
         """
+
         return {
             "calls": 0,
             "total_us": 0,
@@ -71,47 +124,134 @@ class Profiler:
             "max_mem_delta": 0
         }
 
-    def profile(self, name, func, *args):
+    async def profile(self, name, func, *args):
         """
         Профилировать выполнение корутины.
         """
 
-        async def wrapper():
+        t0 = time.ticks_us()
+        m0 = gc.mem_free()
 
-            t0 = time.ticks_us()
-            m0 = gc.mem_free()
+        await func(*args)
 
-            await func(*args)
+        dt = time.ticks_diff(
+            time.ticks_us(),
+            t0
+        )
 
-            dt = time.ticks_diff(
-                time.ticks_us(),
-                t0
-            )
+        dm = m0 - gc.mem_free()
 
-            dm = m0 - gc.mem_free()
+        stat = self.tasks.get(name)
 
-            stat = self.tasks.get(name)
+        if stat is None:
 
-            if stat is None:
-                stat = self._new_task_stat()
+            stat = self._new_task_stat()
+            self.tasks[name] = stat
 
-                self.tasks[name] = stat
+        stat["calls"] += 1
+        stat["total_us"] += dt
 
-            stat["calls"] += 1
-            stat["total_us"] += dt
+        if dt > stat["max_runtime_us"]:
+            stat["max_runtime_us"] = dt
 
-            if dt > stat["max_runtime_us"]:
-                stat["max_runtime_us"] = dt
+        stat["mem_delta"] += dm
 
-            stat["mem_delta"] += dm
+        # Максимальное абсолютное изменение памяти
+        # за один вызов.
+        abs_dm = abs(dm)
 
-            # Максимальное абсолютное изменение памяти
-            if abs(dm) > stat["max_mem_delta"]:
-                stat["max_mem_delta"] = abs(dm)
+        if abs_dm > stat["max_mem_delta"]:
+            stat["max_mem_delta"] = abs_dm
 
-        return wrapper()
+        # Выборка свободной памяти.
+        if time.ticks_diff(
+            time.ticks_ms(),
+            self.sample_time
+        ) >= self.SAMPLING_STEP:
+            await self.sampling()
 
-    async def sampler(self, bus, profiler):
+    def collect_gc(self):
+        """
+        Выполнить принудительный gc.collect()
+        с измерением его работы.
+
+        Метод предназначен для Supervisor.
+
+        Измеряется:
+
+            calls
+                Количество принудительных запусков GC.
+
+            before
+                Свободная память непосредственно перед GC.
+
+            after
+                Свободная память непосредственно после GC.
+
+            reclaimed
+                Изменение свободной памяти:
+
+                    after - before
+
+                Обычно положительное значение означает количество
+                памяти, возвращенной сборщиком мусора.
+
+            time
+                Время выполнения gc.collect().
+        """
+
+        before = gc.mem_free()
+
+        t0 = time.ticks_us()
+
+        gc.collect()
+
+        dt = time.ticks_diff(
+            time.ticks_us(),
+            t0
+        )
+
+        after = gc.mem_free()
+
+        reclaimed = after - before
+
+        #
+        # Количество запусков.
+        #
+        self.gc_calls += 1
+
+        #
+        # Время GC.
+        #
+        self.gc_total_us += dt
+
+        if dt > self.gc_max_us:
+            self.gc_max_us = dt
+
+        #
+        # Освобожденная память.
+        #
+        self.gc_reclaimed_total += reclaimed
+
+        if reclaimed > self.gc_reclaimed_max:
+            self.gc_reclaimed_max = reclaimed
+
+        #
+        # Минимальная свободная память непосредственно
+        # перед ручным запуском GC.
+        #
+        if before < self.gc_before_min:
+            self.gc_before_min = before
+
+        #
+        # Последний запуск GC.
+        #
+        self.gc_last_before = before
+        self.gc_last_after = after
+        self.gc_last_reclaimed = reclaimed
+        self.gc_last_us = dt
+
+    async def sampling(self):
         """
         Периодическая выборка свободной памяти.
 
@@ -119,29 +259,20 @@ class Profiler:
         не создавая новых объектов во время работы.
         """
 
-        async def sampling_step():
+        free = gc.mem_free()
+        self.sample_time = time.ticks_ms()
 
-            free = gc.mem_free()
+        if free < self.mem_min:
+            self.mem_min = free
 
-            if free < self.mem_min:
-                self.mem_min = free
+        if free > self.mem_max:
+            self.mem_max = free
 
-            if free > self.mem_max:
-                self.mem_max = free
+        self.samples[self.sample_pos] = free
 
-            self.samples[self.sample_pos] = free
-
-            self.sample_pos = (
-                self.sample_pos + 1
-            ) % self.RAM_SAMPLING
-
-            await asyncio.sleep(1)
-
-        while True:
-            await self.profile(
-                "ram_sampling",
-                sampling_step
-            )
+        self.sample_pos = (
+            self.sample_pos + 1
+        ) % self.RAM_SAMPLING
 
     def get_samples(self):
         """
@@ -158,73 +289,163 @@ class Profiler:
 
     def report(self):
         """
-        Получить отчёт профилировщика.
+        Получить отчет профилировщика.
 
-        - ram_free
-            Значение свободной память в текущий момент.
+        RAM:
 
-        - ram_alloc
-            Значение занятой память в текущий момент.
+            ram_free
+                Текущий объем свободной памяти.
 
-        - ram_min / ram_max
-            Минимальное и максимальное значения свободной памяти
-            за все время работы устройства.
+            ram_alloc
+                Текущий объем занятой памяти.
 
-        - ram_free_avg
-            Среднее значение свободной памяти, накопленное в кольцевом
-            буфере за определенное время работы устройства (определяется,
-            исходя из размера буфера и длительности одной итерации
-            основного цикла супервизора).
+            ram_min
+                Минимальный объем свободной памяти
+                за время наблюдения.
 
-        Task:
-            - calls
-                Количество выполненных вызовов профилируемой функции или
-                шага задачи. Показывает, сколько раз задача была выполнена
-                за время работы устройства.
+            ram_max
+                Максимальный объем свободной памяти
+                за время наблюдения.
 
-            - avg_runtime_us
-                Среднее время выполнения задачи от запуска до завершения,
-                включая ожидания await.
-                Вычисляется как: total_us / calls
+            ram_free_avg
+                Среднее значение свободной памяти
+                в кольцевом буфере.
 
-                Это не чистое время работы CPU, а полное время выполнения
-                корутины (wall-clock time), включая все операции await.
+        GC:
 
-            - max_runtime_us
-                Максимальное время выполнения одного вызова в микросекундах.
+            calls
+                Количество ручных gc.collect(),
+                выполненных Supervisor.
 
-            - mem_total
-                Суммарное изменение свободной памяти за все вызовы задачи.
+            last_us
+                Время последнего GC.
 
-                Положительное значение mem_total > 0 означает, что задача
-                в целом потребляет память.
+            avg_us
+                Среднее время GC.
 
-                Отрицательное значение mem_total < 0 означает, что за время
-                выполнения задачи памяти освобождается больше, чем выделяется.
+            max_us
+                Максимальное время GC.
 
-                Это накопительный показатель и не отражает текущее
-                потребление памяти задачей.
+            last_before
+                Свободная память перед последним GC.
 
-            - mem_peak
-                Максимальное абсолютное изменение свободной памяти за один
-                вызов задачи. Показывает наиболее "тяжёлый" по памяти запуск
-                функции.
+            last_after
+                Свободная память после последнего GC.
+
+            last_reclaimed
+                Сколько памяти вернул последний GC.
+
+            reclaimed_avg
+                Средний объем памяти, возвращаемый GC.
+
+            reclaimed_max
+                Максимальный объем памяти,
+                возвращенный одним GC.
+
+            before_min
+                Минимальное значение свободной памяти,
+                наблюдавшееся непосредственно перед GC.
+
+            threshold
+                Текущий автоматический порог GC.
+
+        Tasks:
+
+            calls
+                Количество вызовов.
+
+            avg_runtime_us
+                Среднее wall-clock время выполнения.
+
+            max_runtime_us
+                Максимальное wall-clock время выполнения.
+
+            mem_total
+                Накопленное изменение свободной памяти.
+
+            mem_peak
+                Максимальное абсолютное изменение памяти
+                за один вызов.
         """
 
+        #
+        # RAM
+        #
         self._report["ram_free"] = gc.mem_free()
         self._report["ram_alloc"] = gc.mem_alloc()
+
         self._report["ram_min"] = self.mem_min
         self._report["ram_max"] = self.mem_max
-        self._report["ram_free_avg"] = \
-            (sum(self.samples) // self.RAM_SAMPLING) if self.samples[self.RAM_SAMPLING-1] != 0 else -1
 
+        self._report["ram_free_avg"] = (
+            sum(self.samples) // self.RAM_SAMPLING
+            if self.samples[self.RAM_SAMPLING - 1] != 0
+            else -1
+        )
+
+        #
+        # GC
+        #
+        gc_report = self._report["gc"]
+
+        gc_report["calls"] = self.gc_calls
+
+        gc_report["last_us"] = (
+            self.gc_last_us
+        )
+
+        gc_report["avg_us"] = (
+            self.gc_total_us // self.gc_calls
+            if self.gc_calls
+            else 0
+        )
+
+        gc_report["max_us"] = (
+            self.gc_max_us
+        )
+
+        gc_report["last_before"] = (
+            self.gc_last_before
+        )
+
+        gc_report["last_after"] = (
+            self.gc_last_after
+        )
+
+        gc_report["last_reclaimed"] = (
+            self.gc_last_reclaimed
+        )
+
+        gc_report["reclaimed_avg"] = (
+            self.gc_reclaimed_total // self.gc_calls
+            if self.gc_calls
+            else 0
+        )
+
+        gc_report["reclaimed_max"] = (
+            self.gc_reclaimed_max
+        )
+
+        gc_report["before_min"] = (
+            self.gc_before_min
+        )
+
+        gc_report["threshold"] = (
+            gc.threshold()
+        )
+
+        #
+        # Tasks
+        #
         for name, stat in self.tasks.items():
 
-            report = self._report["tasks"].get(name)
+            task_report = (
+                self._report["tasks"].get(name)
+            )
 
-            if report is None:
+            if task_report is None:
 
-                report = {
+                task_report = {
                     "calls": 0,
                     "avg_runtime_us": 0,
                     "max_runtime_us": 0,
@@ -232,25 +453,29 @@ class Profiler:
                     "mem_peak": 0
                 }
 
-                self._report["tasks"][name] = report
+                self._report["tasks"][name] = (
+                    task_report
+                )
 
-            report["calls"] = stat["calls"]
+            task_report["calls"] = (
+                stat["calls"]
+            )
 
-            report["avg_runtime_us"] = (
+            task_report["avg_runtime_us"] = (
                 stat["total_us"] // stat["calls"]
                 if stat["calls"]
                 else 0
             )
 
-            report["max_runtime_us"] = (
+            task_report["max_runtime_us"] = (
                 stat["max_runtime_us"]
             )
 
-            report["mem_total"] = (
+            task_report["mem_total"] = (
                 stat["mem_delta"]
             )
 
-            report["mem_peak"] = (
+            task_report["mem_peak"] = (
                 stat["max_mem_delta"]
             )
 
@@ -268,8 +493,9 @@ class Profiler:
                     сбросить статистику всех задач.
 
             reset_memory:
-                Сбросить также статистику памяти
-                и кольцевой буфер выборки.
+                Сбросить также статистику RAM,
+                кольцевой буфер и статистику GC.
+
         Returns:
             True:
                 Сброс выполнен.
@@ -279,33 +505,58 @@ class Profiler:
         """
 
         #
-        # Сброс всех задач
+        # Сброс всех задач.
         #
         if name is None:
 
             self.tasks.clear()
-
             self._report["tasks"].clear()
 
             if reset_memory:
+
                 free = gc.mem_free()
 
+                #
+                # RAM
+                #
                 self.mem_min = free
                 self.mem_max = free
 
-                self.samples = [0] * self.RAM_SAMPLING
+                self.samples = (
+                    [0] * self.RAM_SAMPLING
+                )
 
                 self.sample_pos = 0
+
+                #
+                # GC
+                #
+                self.gc_calls = 0
+
+                self.gc_total_us = 0
+                self.gc_max_us = 0
+
+                self.gc_reclaimed_total = 0
+                self.gc_reclaimed_max = 0
+
+                self.gc_before_min = free
+
+                self.gc_last_before = free
+                self.gc_last_after = free
+                self.gc_last_reclaimed = 0
+                self.gc_last_us = 0
 
             return True
 
         #
-        # Сброс одной задачи
+        # Сброс одной задачи.
         #
         if name not in self.tasks:
             return False
 
-        self.tasks[name] = self._new_task_stat()
+        self.tasks[name] = (
+            self._new_task_stat()
+        )
 
         if name in self._report["tasks"]:
             del self._report["tasks"][name]
