@@ -13,45 +13,66 @@
 from core.queues.fifo_queue import FIFOQueue
 from core.queues.mqtt_queue_ram import MQTTQueueRAM
 from core.queues.persistent_queue import PersistentQueue
-from core.flash_journal import FlashJournal
+from core.flash_journal.flash_journal import FlashJournal
 from core.queues.mqtt_message import MQTTMessage
 
 
 class MQTTQueue(FIFOQueue):
 
     def __init__(
-        self,
-        capacity=50,
-        priority_capacity=10
+            self,
+            normal_capacity=50,
+            priority_capacity=10,
+            normal_spill_batch=10,
+            priority_spill_batch=5,
     ):
 
-        priority_capacity = min(priority_capacity, capacity)
+        ram_normal_queue = MQTTQueueRAM(normal_capacity)
+        ram_priority_queue = MQTTQueueRAM(priority_capacity)
+
+        flash_normal_queue = self._init_flash_queue("/flash/mqtt_normal", 8, 1 * 1024, True)
+        flash_normal_queue.open()
+
+        flash_priority_queue = self._init_flash_queue("/flash/mqtt_priority", 8, 1 * 1024, True)
+        flash_priority_queue.open()
 
         self._priority = PersistentQueue(
-            MQTTQueueRAM(priority_capacity),
-            FlashJournal(
-                directory="/flash/mqtt_priority",
-                segments=8,
-                segment_size=4 * 1024,
-                circular=True
-            ),
             MQTTMessage(),
-            2
+            ram_priority_queue,
+            flash_priority_queue,
+            priority_spill_batch
         )
 
         self._normal = PersistentQueue(
-            MQTTQueueRAM(capacity - priority_capacity),
-            FlashJournal(
-                directory="/flash/mqtt_normal",
-                segments=8,
-                segment_size=4 * 1024,
-                circular=True
-            ),
             MQTTMessage(),
-            10
+            ram_normal_queue,
+            flash_normal_queue,
+            normal_spill_batch
         )
 
     # ==========================================================
+
+    def _init_flash_queue(
+            self,
+            path="/flash/mqtt",
+            segment_count=8,
+            segment_size=4 * 1024,
+            circular=True
+    ):
+
+        queue = FlashJournal(path, segment_count, segment_size, circular)
+
+        try:
+
+            queue.open()
+
+        except:
+
+            queue.format()
+
+            queue.open()
+
+        return queue
 
     def __len__(self):
 
@@ -109,14 +130,14 @@ class MQTTQueue(FIFOQueue):
 
         return self._normal.pop(out)
 
-    def peek(self):
+    def peek(self, out):
 
-        msg = self._priority.peek()
+        msg = self._priority.peek(out)
 
         if msg:
             return msg
 
-        return self._normal.peek()
+        return self._normal.peek(out)
 
     # ==========================================================
 

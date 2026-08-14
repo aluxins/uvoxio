@@ -15,9 +15,9 @@ class PersistentQueue:
 
     def __init__(
             self,
-            ram_queue,
-            flash_queue,
             item,
+            ram_queue,
+            flash_queue=None,
             spill_batch=0
     ):
         """
@@ -39,10 +39,16 @@ class PersistentQueue:
         self._item = item
 
         #
-        # 0 = перенести всю RAM очередь.
-        # >0 = перенести указанное количество сообщений.
+        # spill_batch = 0 - перенести всю RAM очередь.
+        # spill_batch > 0 - перенести указанное количество сообщений,
+        #                   но не более размера RAM очереди.
         #
-        self._spill_batch = spill_batch
+        self._spill_batch = self._calc_spill_batch(spill_batch)
+
+        #
+        # Переиспользуемый буфер.
+        #
+        self._batch_buffer = [None] * self._spill_batch
 
     @property
     def capacity(self):
@@ -63,7 +69,8 @@ class PersistentQueue:
         #
         # Освобождаем место.
         #
-        self.spill()
+        if self._flash is not None:
+            self.spill()
 
         return self._ram.push(*args)
 
@@ -72,24 +79,28 @@ class PersistentQueue:
         Перенести сообщения из RAM во Flash.
         """
 
-        if self._spill_batch == 0:
+        i = 0
 
-            count = len(self._ram)
+        while self._ram.pop(self._item):
+
+            if self._spill_batch is not None and i >= self._spill_batch:
+                break
+
+            self._batch_buffer[i] = self._item.encode()
+
+            i += 1
+
+        return self._flash.append_batch(self._batch_buffer)
+
+    def _calc_spill_batch(self, spill_batch):
+
+        if spill_batch == 0:
+            return len(self._ram)
 
         else:
+            return min(spill_batch, self.capacity)
 
-            count = min(
-                self._spill_batch,
-                len(self._ram)
-            )
-
-        return self._flash.append_fifo(
-            self._ram,
-            self._item,
-            count
-        )
-
-    def peek(self):
+    def peek(self, item):
         """
         Получить первое сообщение.
         """
@@ -98,14 +109,14 @@ class PersistentQueue:
 
             return self._ram.peek()
 
-        line = self._flash.peek()
+        if self._flash is not None:
 
-        if line is None:
-            return None
+            line = self._flash.peek()
 
-        self._item.decode(line)
+            if line:
+                return item.decode(line)
 
-        return self._item
+        return False
 
     def pop(self, item):
         """
@@ -115,25 +126,34 @@ class PersistentQueue:
         if not self._ram.is_empty():
             return self._ram.pop(item)
 
-        return self._flash.pop(item)
+        if self._flash is not None:
+
+            line = self._flash.pop()
+
+            if line:
+                return item.decode(line)
+
+        return False
 
     def clear(self):
 
         self._ram.clear()
-        self._flash.clear()
+
+        if self._flash is not None:
+            self._flash.clear()
 
     def is_empty(self):
 
         return (
             self._ram.is_empty() and
-            self._flash.is_empty()
+            (self._flash.is_empty() if self._flash is not None else True)
         )
 
     def __len__(self):
 
         return (
             len(self._ram) +
-            len(self._flash)
+            (len(self._flash) if self._flash is not None else 0)
         )
 
     def stats(self):
@@ -144,7 +164,7 @@ class PersistentQueue:
 
             "ram": repr(self._ram),
 
-            "flash": self._flash.stats(),
+            "flash": self._flash.stats() if self._flash is not None else None,
 
             "spill_batch": self._spill_batch
         }
@@ -156,5 +176,5 @@ class PersistentQueue:
             "(ram=%d flash=%d)"
         ) % (
             len(self._ram),
-            len(self._flash)
+            len(self._flash) if self._flash is not None else None
         )

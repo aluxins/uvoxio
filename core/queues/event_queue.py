@@ -25,29 +25,22 @@ class EventQueue(FIFOQueue):
     """
     FIFO-очередь событий.
 
-    Формат элемента:
-
-        (
-            event_type,
-            event_data
-        )
-
-    Использование:
+    Examples:
 
         EVT_WIFI_CONNECT = 1
 
-        bus = EventRingBuffer()
+        bus = EventQueue()
 
         bus.push(EVT_WIFI_CONNECTED, True)
 
-        event = [0, None]
+        event = Event()
 
         if bus.pop(event):
 
-            evt = event[0]
-            data = event[1]
+            id = event.id
+            data = event.data
 
-            if evt == EVT_WIFI_CONNECT:
+            if id == EVT_WIFI_CONNECT:
                 print(val)
     """
 
