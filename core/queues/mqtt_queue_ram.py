@@ -16,10 +16,11 @@ from core.queues.mqtt_message import MQTTMessage
 
 class MQTTQueueRAM(FIFOQueue):
 
-    def __init__(self, capacity=50):
+    def __init__(self, capacity=50, circular=False):
 
         super().__init__(capacity)
 
+        self.circular = circular
         self._size = 0
 
         self._head = 0
@@ -78,13 +79,20 @@ class MQTTQueueRAM(FIFOQueue):
             False - очередь заполнена
         """
 
-        if self.is_full():
+        # Переполнение очереди в не кольцевом режиме.
+        if not self.circular and self.is_full():
             return False
+
+        # В кольцевом режиме когда новое сообщение стремится перезаписать
+        # самое старое сообщение, сдвигается указатель head на следующее
+        # непрочитанное сообщение.
+        if self.circular and self._tail == self._head and self._size != 0:
+            self._head = (self._head + 1) % self._capacity
 
         self._messages[self._tail].copy_from(message)
 
         self._tail = (self._tail + 1) % self._capacity
-        self._size += 1
+        self._size = min(self._size + 1, self._capacity)
 
         return True
 
@@ -168,7 +176,9 @@ class MQTTQueueRAM(FIFOQueue):
 
     def __repr__(self):
 
-        return "MQTTQueueRAM size=%d/%d" % (
+        return "MQTTQueueRAM size=%d/%d, head/tail=%d/%d" % (
             self._size,
-            self._capacity
+            self._capacity,
+            self._head,
+            self._tail,
         )
