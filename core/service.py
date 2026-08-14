@@ -1,0 +1,157 @@
+import asyncio
+import time
+
+
+class Service:
+    """
+    Базовый класс сервиса.
+
+    Жизненным циклом сервиса управляет Supervisor.
+
+    Сервис не создает asyncio.Task самостоятельно.
+    """
+
+    # Имя сервиса.
+    NAME = "service"
+
+    # Пауза в ms между вызовами step().
+    SLEEP = 0
+
+    # Требуемые сервисы.
+    DEPENDS = ()
+
+    # Автоматически перезапускать после аварийного завершения.
+    AUTO_RESTART = True
+
+    # Максимальное количество перезапусков подряд.
+    MAX_RESTARTS = 10
+
+    # Сервис-координатор, который вызывает методы других сервисов.
+    COORDINATOR = False
+
+    def __init__(self):
+
+        self.service = None
+        self.bus = None
+        self.profiler = None
+        self.debug = False
+
+        self._state = ServiceState.STOPPED
+
+        self.started_at = None
+        self.restart_count = 0
+        self.last_error = None
+
+        self._info = {
+            "name": self.NAME,
+            "depends": self.DEPENDS,
+            "state": 0,
+            "uptime": 0,
+            "restarts": 0,
+            "last_error": None,
+        }
+
+    async def initialize(self):
+        """
+        Вызывается один раз перед запуском цикла.
+        """
+        pass
+
+    async def shutdown(self):
+        """
+        Освобождение ресурсов.
+
+        Вызывается перед остановкой сервиса.
+        """
+        pass
+
+    async def step(self):
+        """
+        Один цикл работы сервиса.
+
+        Обязателен к переопределению.
+        """
+        raise NotImplementedError
+
+    async def run(self):
+        """
+        Главный цикл сервиса.
+
+        Обычно НЕ переопределяется.
+        """
+
+        self._state = ServiceState.STARTING
+        self.started_at = time.time()
+
+        await self.initialize()
+
+        self._state = ServiceState.RUNNING
+
+        try:
+
+            while True:
+
+                await self.profiler.profile(
+                    self.NAME,
+                    self.step
+                )
+
+                if self.SLEEP:
+                    await asyncio.sleep_ms(self.SLEEP)
+
+        finally:
+
+            self._state = ServiceState.STOPPING
+
+            await self.shutdown()
+
+            self._state = ServiceState.STOPPED
+
+    @property
+    def uptime(self):
+
+        if self.started_at is None:
+            return 0
+
+        return time.time() - self.started_at
+
+    @property
+    def info(self):
+        """
+        Информация о сервисе.
+        """
+
+        return self._info
+
+    def _update_info(self):
+
+        self._info["state"] = self._state
+        self._info["uptime"] = self.uptime
+        self._info["restarts"] = self.restart_count
+        self._info["last_error"] = self.last_error
+
+    def ready(self):
+        """
+        Готовность сервиса.
+        """
+        pass
+
+    @property
+    def state(self):
+        return self._state
+
+    @property
+    def depends(self):
+        return self.DEPENDS
+
+class ServiceState:
+
+    STOPPED  = 0
+
+    STARTING = 1
+
+    RUNNING  = 2
+
+    STOPPING = 3
+
+    FAILED   = 4
