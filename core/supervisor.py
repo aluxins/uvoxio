@@ -2,7 +2,7 @@ import uasyncio as asyncio
 import gc
 import machine
 from core.profiler import Profiler
-from core.service import Service, ServiceState
+from core.service import Service
 
 
 class Supervisor:
@@ -66,6 +66,8 @@ class Supervisor:
 
         self._profiler = Profiler()
 
+        self._reboot = False
+
         gc.threshold(self.GC_THRESHOLD)
 
     def register(self, service: Service):
@@ -94,7 +96,7 @@ class Supervisor:
 
         for dep in service.DEPENDS:
 
-            if self.services[dep]["service"].state != ServiceState.RUNNING:
+            if not self.services[dep]["service"].ready:
                 if self.debug: print(f"The '{service.NAME}' service is waiting for '{dep}' dependency.")
                 return False
 
@@ -165,7 +167,7 @@ class Supervisor:
                 await asyncio.sleep_ms(0)
 
             #
-            # Формирование отчета Profiler.
+            # Формирование отчета Profiler каждые N циклов.
             #
             if counter >= 5:
 
@@ -213,6 +215,23 @@ class Supervisor:
                     self.restart(name)
 
                     await asyncio.sleep_ms(10)
+
+                if item["service"].reboot_needed:
+                    self._reboot = True
+
+            #
+            # Перезапуск устройства.
+            #
+            if self._reboot:
+
+                if self.debug: print("Rebooting the device.")
+
+                for name, item in self.services.items():
+                    await item["service"].rebooting()
+
+                await asyncio.sleep_ms(10)
+
+                machine.reset()
 
             #
             # Watchdog.
