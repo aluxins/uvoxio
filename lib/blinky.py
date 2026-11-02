@@ -1,95 +1,146 @@
-import asyncio
-
-'''
-Мигание индикатором.
-
-На входе список вариантов миганий индикатора. Если запущено сразу несколько вариантов, то индикатор
-исполняет вариант, который находится выше в списке (становится приоритетным).
-
-Использование:
-    list_blinky = {
-        "cycle_1" : [1, 0.1, 0.1],
-        "cycle_2" : [2, 0.5, 5.0],
-        "cycle_3" : [3, 5.0, 0.5],
-        ...
-        "default":  [99, 1.0, 1.0]
-    }
-    
-    led = Pin(8, Pin.OUT)
-    
-    blinky = Blinky(led, list_blinky)
-    
-    blinky.enable("cycle_1")
-    blinky.disable("cycle_1")
-    
-'''
+import uasyncio as asyncio
 
 
 class Blinky:
-    def __init__(self, led, list_blinky=None, debug=False):
-        self._led = led
-        self._list_blinky = self.__precondition(list_blinky)
-        self._debug = debug
-        self._delay_brake = False
-        self._current_flash = ['', 0, 0, False]
+    """
+    Асинхронный драйвер светодиодной индикации.
 
-    def __precondition(self, list_blinky):
+    Формат режима:
+
+        [priority, led_on_ms, led_off_ms]
+
+    Меньшее значение priority = выше приоритет.
+    """
+
+    def __init__(self, led, list_blinky, debug=False):
+
+        self._led = led
+        self._debug = debug
+
+        self._list_blinky = self._precondition(list_blinky)
+
+        self._current_flash = None
+        self._current_wait = None
+        self.toggle = 1
+
+        # Событие смены режима
+        self._changed = asyncio.Event()
+
+    def _precondition(self, list_blinky):
+
         for k in list_blinky:
-            if type(list_blinky[k]) is list and len(list_blinky[k]) == 3:
+
+            if (
+                isinstance(list_blinky[k], list)
+                and len(list_blinky[k]) == 3
+            ):
                 list_blinky[k].append(False)
             else:
-                if self._debug: print("The structure list blinky is not valid.")
-                return False
+                raise ValueError(
+                    "Invalid blinky config"
+                )
 
         return list_blinky
 
     def enable(self, name):
-        if name in self._list_blinky and not self._list_blinky[name][3]:
+
+        if (
+            name in self._list_blinky
+            and not self._list_blinky[name][3]
+        ):
             self._list_blinky[name][3] = True
-            self._delay_brake = True
-            self._current_flash = self._get_active_mode()
+
+            self._current_flash = (
+                self._get_active_mode()
+            )
+
+            self._changed.set()
 
     def disable(self, name):
-        if name in self._list_blinky and self._list_blinky[name][3]:
+
+        if (
+            name in self._list_blinky
+            and self._list_blinky[name][3]
+        ):
             self._list_blinky[name][3] = False
-            self._delay_brake = True
-            self._current_flash = self._get_active_mode()
+
+            self._current_flash = (
+                self._get_active_mode()
+            )
+
+            self._changed.set()
 
     def is_active(self, name):
+
         if name in self._list_blinky:
             return self._list_blinky[name][3]
+
         return None
 
+    async def wait(self):
+        """
+        Ожидание с возможностью
+        немедленного прерывания
+        при смене режима.
+        """
+
+        self._changed.clear()
+
+        try:
+
+            await asyncio.wait_for_ms(
+                self._changed.wait(),
+                self._current_wait
+            )
+
+            return False
+
+        except asyncio.TimeoutError:
+
+            return True
+
     async def flash(self):
-        self._led.on()
 
         cfg = self._current_flash
-        if cfg[3]:
-            self._led.off()
-            await self._delay(cfg[1])
+
+        if not cfg:
             self._led.on()
-            await self._delay(cfg[2])
-            self._delay_brake = False
+            return False
 
-    async def _delay(self, s):
-        i = 0
-        while i <= s:
-            i += 0.1
-            if self._delay_brake:
-                break
+        if not cfg[3]:
+            self._led.on()
+            return False
 
-            await asyncio.sleep_ms(100)
+        # OFF
+        if self.toggle == 1:
+            self._led.on()
+            self.toggle = 2
+
+        # ON
+        else:
+            self._led.off()
+            self.toggle = 1
+
+        self._current_wait = cfg[self.toggle]
+
+        return True
 
     def _get_active_mode(self):
+
         best_key = None
         best_prio = 999
 
         for k, v in self._list_blinky.items():
+
             prio = v[0]
             active = v[3]
 
-            if prio < best_prio and active:
+            if active and prio < best_prio:
+
                 best_prio = prio
                 best_key = k
 
-        return self._list_blinky[best_key] if best_key else None
+        if best_key:
+            return self._list_blinky[best_key]
+
+        return None
