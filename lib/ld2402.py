@@ -24,6 +24,9 @@ class LD2402:
         self.data = {"distance" : 0}
         self._stream_status = False
         self.rx_buffer = bytearray()
+        self.version = None
+        self.serial = None
+        self.distance = None
 
     # -------------------------
     # LOW LEVEL
@@ -199,3 +202,28 @@ class LD2402:
 
     def set_stream_status(self, activation: bool = True):
         self._stream_status = activation
+
+    async def init_params(self, agc=False):
+
+        self.set_stream_status(False)
+
+        await asyncio.sleep_ms(500)
+
+        await self.enter_config()
+
+        await self._get_params()
+
+        await self.set_output_mode("normal")
+
+        await self.save_params()
+
+        if agc:
+            await self.set_agc()
+
+        await self.exit_config()
+
+    async def _get_params(self):
+
+        self.version = await self.get_version()
+        self.serial = await self.get_serial()
+        self.distance = await self.read_param(self.PARAM_MAX_DISTANCE)
