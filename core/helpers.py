@@ -1,0 +1,40 @@
+
+
+def version_compare(new: str, old: str):
+    """
+    Сравнение версий.
+    NEW > OLD = True
+    """
+    p1 = new.split('.')
+    p2 = old.split('.')
+
+    for i in range(max(len(p1), len(p2))):
+        a = int(p1[i]) if i < len(p1) else 0
+        b = int(p2[i]) if i < len(p2) else 0
+        if a != b:
+            return a > b
+
+    return False
+
+
+def percentage_difference(number1: int | float, number2: int | float, precision: int | None = None) -> int | float:
+    """
+    Процент отклонения первого числа от второго.
+
+    Args:
+        number1: первое число
+        number2: второе число
+        precision: необязательный параметр, указывающий количество знаков после запятой
+
+    Returns:
+        int | float:
+            Если precision не указан или None, функция возвращает целое число (int).
+            В противном случае возвращает число с плавающей точкой (float).
+
+    """
+    if number1 == number2:
+        return 0  # Если числа равны, процентная разница равна 0
+    diff = abs(
+        (number1 - number2) / ((number1 + number2) / 2)
+    ) * 100
+    return round(diff) if precision is None else round(diff, precision)
