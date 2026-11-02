@@ -1,16 +1,26 @@
-import uasyncio as asyncio
+from core.service import Service
 
-async def reader_step(reader, bus):
-    card = await reader.read(string_uid=True)
-    if card:
-        bus.push(bus.EVT_CARD_IN, card)
 
-async def reader_service(bus, profiler, reader):
-    print("Starting reader service.")
-    await reader.start()
+class ReaderService(Service):
 
-    while True:
+    NAME = "reader"
 
-        await profiler.profile("reader", reader_step, reader, bus)
+    SLEEP = 50
 
-        await asyncio.sleep_ms(0)
+    def __init__(self, reader):
+
+        super().__init__()
+        self.reader = reader
+
+    async def initialize(self):
+
+        if self.debug: print("Starting reader service.")
+
+        await self.reader.start()
+
+    async def step(self):
+
+        card = await self.reader.read(string_uid=True)
+
+        if card:
+            self.bus.push(self.bus.EVT_CARD_IN, card)

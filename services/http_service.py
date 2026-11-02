@@ -1,32 +1,59 @@
-from core.health import health_report
-import lib.aioweb as web
+from core.health import Health
+from core.service import Service
 from web.routes import Routes
 import uasyncio as asyncio
+import lib.aioweb as web
 
-async def http_service(bus, profiler, wifi, config, get_parameters_handler):
 
-    async def wifi_scan_handler(ssid=None, password=None):
+class HTTPService(Service):
+    NAME = "http"
+
+    SLEEP = 10
+
+    DEPENDS = (
+        "wifi",
+    )
+
+    def __init__(self, wifi, config, get_parameters_handler):
+
+        super().__init__()
+        self.wifi = wifi
+        self.config = config
+        self.get_parameters_handler = get_parameters_handler
+        self.client = web.App(host='0.0.0.0', port=80)
+        self.task = None
+        self.health = Health(self.wifi)
+
+    async def initialize(self):
+
+        # Server init.
+        if not self.client.server:
+            self.task = asyncio.create_task(self.client.serve())
+
+        # Routes init.
+        routes = Routes(self.client, self.config, self.bus, self.wifi_scan_handler, self.health_handler,
+                        self.get_parameters_handler, self.debug)
+        await routes.setup()
+
+    async def wifi_scan_handler(self, ssid=None, password=None):
+
         if ssid:
-            connect = wifi.wifi_connect(ssid, password)
+            connect = await self.wifi.connect(ssid, password)
             # Если новое соединение не успешно, подключаемся к старому соединению.
             if not connect:
-                wifi.connect()
+                await self.wifi.connect()
                 return False
             else:
                 # Нужно сохранить данные нового соединения.
-                config.set("STA_SSID", ssid)
-                config.set("STA_PASSWORD", password)
+                self.config.set("STA_SSID", ssid)
+                self.config.set("STA_PASSWORD", password)
                 return True
-        return sorted(ssid.decode('utf-8') for ssid, *_ in wifi.wlan_sta.scan())
+        return sorted(ssid.decode('utf-8') for ssid, *_ in self.wifi.scan())
 
-    def health_handler():
-        return health_report(wifi)
+    def health_handler(self):
 
-    # Server init.
-    app = web.App(host='0.0.0.0', port=80)
-    await app.serve()
-    routes = Routes(app, config, bus, wifi_scan_handler, health_handler, get_parameters_handler)
-    routes.setup()
+        return self.health.report()
 
-    while True:
-        await asyncio.sleep_ms(0)
+    async def step(self):
+
+        pass

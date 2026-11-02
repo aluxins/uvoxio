@@ -1,54 +1,99 @@
-import uasyncio as asyncio
+from core.queues.event import Event
+from core.service import Service
+from lib.mqtt_async import MQTTAsync
+import ujson
+from core.queues.mqtt_queue import MQTTQueue
 
-async def mqtt_step(mqtt, i):
+class MQTTService(Service):
 
-    if i[1] >= 5:
+    NAME = "mqtt"
 
-        # return: None od PID for QoS==1 (only if the message is sent immediately, otherwise it returns None)
-        status = await mqtt.publish(
-            "device/card",
-            {
-                "uid": "A1B" + str(i[0])
-            },
-            # When we have messages with the retain flag set, only one last message with that flag is sent!
-            # Когда у нас есть сообщения с установленным флагом сохранения, отправляется только одно последнее
-            # сообщение с этим флагом!
-            retain=False,
+    SLEEP = 200
 
-            qos=1
+    DEPENDS = (
+        "wifi",
+    )
+
+    def __init__(self, mqtt_config, bus_mqtt, wifi):
+        super().__init__()
+        self.mqtt_config = mqtt_config
+        self.bus_mqtt = bus_mqtt
+        self.wifi = wifi
+        self._mqtt = None
+        self._event = Event()
+
+        normal_capacity = int(self.mqtt_config.get("queue_normal_limit", 50))
+        priority_capacity = int(self.mqtt_config.get("queue_priority_limit", 10))
+        normal_spill_batch = int(self.mqtt_config.get("queue_normal_spill_batch", int(normal_capacity / 2)))
+        priority_spill_batch = int(self.mqtt_config.get("queue_priority_spill_batch", int(priority_capacity / 2)))
+
+        self.queue = MQTTQueue(
+            normal_capacity,
+            priority_capacity,
+            normal_spill_batch,
+            priority_spill_batch
         )
-        print("MQTT:", i[0], "Status:", status)
-        print("queue: ", len(mqtt.queue))
-        i[0] += 1
-        i[1] = 0
 
-    i[1] += 1
+    async def initialize(self):
 
-    # The below functions should be run as often as possible.
-    # There may be a problem with the connection. (MQTTException(7,), 9)
-    # In the following way, we clear the queue.
-    for _ in range(500):
-        mqtt.client.check_msg()  # needed when publish(qos=1), ping(), subscribe()
-        mqtt.client.send_queue()  # needed when using the caching capabilities for unsent messages
-        if not mqtt.client.things_to_do():
-            break
-        await asyncio.sleep_ms(1)
+        self._mqtt = MQTTAsync(self.mqtt_config, self.queue, self.on_message, self.publish_pid, self.publish_status, debug=False)
+        await self._mqtt.start()
 
+    async def shutdown(self):
 
-    if mqtt.client.is_conn_issue():
-        print("MQTT reconnect.")
-        mqtt.client.reconnect()
-    print("MQTT stat:", len(mqtt.client.msg_to_send), len(mqtt.client.sub_to_send),
-          len(mqtt.client.msg_to_confirm), len(mqtt.client.sub_to_confirm))
-    await asyncio.sleep_ms(2000)
+        await self._mqtt.stop()
 
-async def mqtt_service(bus, profiler, mqtt):
-    print("Starting mqtt service.")
-    await mqtt.start()
+    async def step(self):
 
-    i = [0, 0]
-    while True:
+        # Обработка событий.
+        if self.bus_mqtt.pop(self._event):
 
-        await profiler.profile("mqtt", mqtt_step, mqtt, i)
+            event_id = self._event.id
+            data = self._event.data
 
-        await asyncio.sleep_ms(0)
+            if event_id == self.bus_mqtt.EVT_MQTT_PUBLISH:
+                # When we have messages with the retain flag set, only one last message with that flag is sent!
+                # Когда у нас есть сообщения с установленным флагом сохранения, отправляется только одно последнее
+                # сообщение с этим флагом!
+                # return: None od PID for QoS==1 (only if the message is sent immediately, otherwise it returns None)
+                status = await self._mqtt.publish(data)
+                if self.debug: print("MQTT:", data, "Status:", status)
+                if self.debug: print("MQTT service queue:", self._mqtt.queue)
+                if self.debug: print("MQTT client queue stat:", len(self._mqtt.client.msg_to_send), len(self._mqtt.client.sub_to_send),
+                                     len(self._mqtt.client.msg_to_confirm), len(self._mqtt.client.sub_to_confirm))
+
+    def on_message(self, topic, msg, retained, qos):
+        """
+        Message handler function for MQTT service.
+        """
+        topic = topic.decode()
+        msg = msg.decode()
+
+        try:
+            msg = ujson.loads(msg)
+        except:
+            pass
+
+        self.bus.push(
+            self.bus.EVT_MQTT_IN,
+            (
+                topic,
+                msg,
+                retained,
+                qos
+            )
+        )
+
+    def publish_status(self, pid, stat):
+        self.bus.push(
+            self.bus.EVT_MQTT_PUBLISH_STATUS,
+            (
+                pid,
+                stat
+            )
+        )
+
+    def publish_pid(self, pid):
+        self.bus.push(
+            self.bus.EVT_MQTT_PUBLISH_PID, pid
+        )

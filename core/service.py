@@ -96,6 +96,8 @@ class Service:
                     self.step
                 )
 
+                await self.sleep()
+
                 if self.SLEEP:
                     await asyncio.sleep_ms(self.SLEEP)
 
@@ -106,6 +108,27 @@ class Service:
             await self.shutdown()
 
             self._state = ServiceState.STOPPED
+
+    async def sleep(self):
+        """
+        Дополнительная пауза между вызовами step(),
+        которую может вызвать сервис.
+        Может использоваться для динамической паузы.
+        """
+        pass
+
+    async def rebooting(self):
+        """
+        Вызывается перед перезапуском устройства.
+        """
+        pass
+
+    def reboot(self):
+        """
+        Устройство необходимо перезапустить.
+        """
+
+        self._state = ServiceState.REBOOT_NEEDED
 
     @property
     def uptime(self):
@@ -130,12 +153,6 @@ class Service:
         self._info["restarts"] = self.restart_count
         self._info["last_error"] = self.last_error
 
-    def ready(self):
-        """
-        Готовность сервиса.
-        """
-        pass
-
     @property
     def state(self):
         return self._state
@@ -143,6 +160,22 @@ class Service:
     @property
     def depends(self):
         return self.DEPENDS
+
+    @property
+    def ready(self):
+        """
+        Готовность сервиса.
+        """
+
+        return self.state == ServiceState.RUNNING
+
+    @property
+    def reboot_needed(self):
+        """
+        Требуется перезагрузка устройства.
+        """
+
+        return self.state == ServiceState.REBOOT_NEEDED
 
 class ServiceState:
 
@@ -155,3 +188,5 @@ class ServiceState:
     STOPPING = 3
 
     FAILED   = 4
+
+    REBOOT_NEEDED = 5
