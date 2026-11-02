@@ -74,11 +74,22 @@ async def _parse_headers(r):
 
 class App:
 
+    MAX_CLIENTS = 2
+    MAX_SSE = 1
+
     def __init__(self, host='0.0.0.0', port=80):
         self.host = host
         self.port = port
+
         self.handlers = []
+
         self.server = None
+
+        self._clients = 0
+        self._next_id = 0
+
+        # the only active SSE
+        self._sse = None
 
     def route(self, path, methods=['GET']):
         def wrapper(handler):
@@ -87,21 +98,61 @@ class App:
         return wrapper
 
     async def _dispatch(self, r, w):
+
+        if self._clients >= self.MAX_CLIENTS:
+
+            try:
+                w.write(
+                    b"HTTP/1.1 503 Busy\r\n"
+                    b"Connection: close\r\n\r\n"
+                )
+                await w.drain()
+            except:
+                pass
+
+            try:
+                w.close()
+                await w.wait_closed()
+            except:
+                pass
+
+            return
+
+        self._clients += 1
+
         try:
+
             await _parse_request(r, w)
-        except:
-            await w.wait_closed()
-            return
-        for path, methods, handler in self.handlers:
-            if r.path != path:
-                continue
-            if r.method not in methods:
-                continue
-            await handler(r, w)
-            await w.wait_closed()
-            return
-        await w.awrite(b'HTTP/1.0 404 Not Found\r\n\r\nNot Found')
-        await w.wait_closed()
+
+            for path, methods, handler in self.handlers:
+
+                if r.path != path:
+                    continue
+
+                if r.method not in methods:
+                    continue
+
+                await handler(r, w)
+                return
+
+            w.write(
+                b"HTTP/1.0 404 Not Found\r\n\r\nNot Found"
+            )
+            await w.drain()
+
+        except Exception as e:
+
+            print("HTTP:", e)
+
+        finally:
+
+            self._clients -= 1
+
+            try:
+                w.close()
+                await w.wait_closed()
+            except:
+                pass
 
     async def serve(self):
         """Run web-server"""
@@ -226,9 +277,29 @@ class EventSource:
     async def send(self, msg, id=None, event=None):
         w = self.w
         if id is not None:
-            w.write(b'id: {}\r\n'.format(id))
+            w.write(b"id: ")
+            w.write(str(id).encode())
+            w.write(b"\r\n")
+
         if event is not None:
-            w.write(b'event: {}\r\n'.format(event))
-        w.write(b'data: {}\r\n'.format(msg))
-        w.write(b'\r\n')
+            w.write(b"event: ")
+            w.write(event.encode())
+            w.write(b"\r\n")
+
+        w.write(b"data: ")
+        if isinstance(msg, str):
+            w.write(msg.encode())
+        else:
+            w.write(msg)
+
+        w.write(b"\r\n\r\n")
+
         await w.drain()
+
+    async def close(self):
+
+        try:
+            self.w.close()
+            await self.w.wait_closed()
+        except:
+            pass
