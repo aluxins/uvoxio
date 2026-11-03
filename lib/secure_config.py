@@ -4,6 +4,7 @@ import utime
 import uhashlib
 from cryptolib import aes
 from urandom import getrandbits
+from core.helpers import makedirs
 
 '''
 Библиотека системы хранения конфигурации.
@@ -63,6 +64,8 @@ class SecureConfig:
         self.data = {}
         self.counter = 0
         self.slot = 0
+
+        self._makedirs(self.path)
 
         self._load_or_create()
 
@@ -326,3 +329,16 @@ class SecureConfig:
         files = os.listdir(directory)
         file_name = file_path.split('/')[-1]
         return file_name in files
+
+    # ------------------------------------------------
+    # create a directory tree to store configuration files.
+    # ------------------------------------------------
+
+    @staticmethod
+    def _makedirs(path):
+
+        try:
+            makedirs(path)
+
+        except:
+            pass
