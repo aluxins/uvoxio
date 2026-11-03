@@ -1,4 +1,4 @@
-
+import os
 
 def version_compare(new: str, old: str):
     """
@@ -38,3 +38,33 @@ def percentage_difference(number1: int | float, number2: int | float, precision:
         (number1 - number2) / ((number1 + number2) / 2)
     ) * 100
     return round(diff) if precision is None else round(diff, precision)
+
+def makedirs(path):
+    """
+    Создать каталог со всеми отсутствующими
+    родительскими директориями.
+    """
+
+    parts = path.split("/")
+
+    current = ""
+
+    for part in parts:
+
+        if not part:
+            continue
+
+        current += "/" + part
+
+        try:
+            os.listdir(current)
+
+        except OSError:
+
+            try:
+                os.mkdir(current)
+
+            except OSError as e:
+                raise RuntimeError(
+                    f"Error creating the directory '{current}': {e}"
+                )
