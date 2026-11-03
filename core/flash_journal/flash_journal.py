@@ -1,4 +1,4 @@
-import os
+from core.helpers import makedirs
 
 from core.flash_journal.segment import Segment
 from core.flash_journal.segment_header import SegmentHeader
@@ -136,29 +136,11 @@ class FlashJournal:
         родительскими директориями.
         """
 
-        parts = path.split("/")
+        try:
+            makedirs(path)
 
-        current = ""
-
-        for part in parts:
-
-            if not part:
-                continue
-
-            current += "/" + part
-
-            try:
-                os.listdir(current)
-
-            except OSError:
-
-                try:
-                    os.mkdir(current)
-
-                except OSError as e:
-                    raise FlashJournalError(
-                        f"Error creating the directory '{current}': {e}"
-                    )
+        except OSError as e:
+            raise FlashJournalError(e)
 
     def recover(self):
         """
