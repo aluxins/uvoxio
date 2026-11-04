@@ -1,3 +1,4 @@
+import gc
 import time
 import lib.aioweb as web
 import uasyncio as asyncio
@@ -48,7 +49,7 @@ class Routes:
                 await self.__send_403(w)
                 return False
 
-            if not self._auth.auth_basic(r):
+            if not self._auth.check(r.headers.get("authorization")):
                 self._auth.register_fail(client_id)
                 await asyncio.sleep_ms(300)
                 await self.__send_401(w)
@@ -61,10 +62,18 @@ class Routes:
 
     async def __send_401(self, w):
         w.write(b'HTTP/1.1 401 Unauthorized\r\n')
-        w.write(b'WWW-Authenticate: Basic , charset="UTF-8"')
+        w.write(b'Content-Type: text/html; charset=utf-8\r\n')
+        w.write(b'WWW-Authenticate: Basic realm="Restricted Content"\r\n')
+        w.write(b'\r\n')
+        w.write(b'401 Authorization Required')
+        return
 
     async def __send_403(self, w):
         w.write(b'HTTP/1.1 403 Forbidden\r\n')
+        w.write(b'Content-Type: text/html; charset=utf-8\r\n')
+        w.write(b'\r\n')
+        w.write(b'403 Forbidden')
+        return
 
     async def __send_200(self, w, events, path, data):
         ext = '.' + path.split(".")[-1]
@@ -83,6 +92,7 @@ class Routes:
             await self.__page_wrapper(w, events, path, data)
         else:
             await self.__read_file(w, self.PATH_HTML + '/' + path)
+        return
 
     async def __page_wrapper(self, w, events, path, data):
         async with self._fs_lock:

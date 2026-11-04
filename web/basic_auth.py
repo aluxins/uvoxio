@@ -17,12 +17,14 @@ class BasicAuth:
         self._password = password
         self._password_hashing = password_hashing
 
-    def auth_basic(self, request):
+    def check(self, header):
         """
         Безопасная проверка HTTP Basic авторизации.
+
+        Args:
+            header: заголовок Authorization, который передает клиент.
         """
 
-        header = request.headers.get("authorization")
         if not header:
             return False
 
