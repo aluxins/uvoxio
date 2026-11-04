@@ -169,8 +169,8 @@
   .logo {
     background-image: url("logo.webp");
     margin: 10px auto;
-    height: 100px; 
-    width: 280px;
+    height: 50px;
+    width: 140px;
   }
   
   .error {
