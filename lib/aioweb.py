@@ -74,12 +74,12 @@ async def _parse_headers(r):
 
 class App:
 
-    MAX_CLIENTS = 2
-    MAX_SSE = 1
+    MAX_CLIENTS = 5
 
-    def __init__(self, host='0.0.0.0', port=80):
+    def __init__(self, host='0.0.0.0', port=80, auth=None):
         self.host = host
         self.port = port
+        self._auth = auth
 
         self.handlers = []
 
@@ -91,9 +91,12 @@ class App:
         # the only active SSE
         self._sse = None
 
-    def route(self, path, methods=['GET']):
+    def route(self, path, methods=None, auth=False):
+        if methods is None:
+            methods = ['GET']
+
         def wrapper(handler):
-            self.handlers.append((path, methods, handler))
+            self.handlers.append((path, methods, auth, handler))
             return handler
         return wrapper
 
@@ -102,10 +105,7 @@ class App:
         if self._clients >= self.MAX_CLIENTS:
 
             try:
-                w.write(
-                    b"HTTP/1.1 503 Busy\r\n"
-                    b"Connection: close\r\n\r\n"
-                )
+                self._send_503(w)
                 await w.drain()
             except:
                 pass
@@ -124,7 +124,7 @@ class App:
 
             await _parse_request(r, w)
 
-            for path, methods, handler in self.handlers:
+            for path, methods, auth, handler in self.handlers:
 
                 if r.path != path:
                     continue
@@ -132,12 +132,13 @@ class App:
                 if r.method not in methods:
                     continue
 
+                if auth and not await self._authorization(r, w):
+                    return
+
                 await handler(r, w)
                 return
 
-            w.write(
-                b"HTTP/1.0 404 Not Found\r\n\r\nNot Found"
-            )
+            self._send_404(w)
             await w.drain()
 
         except Exception as e:
@@ -153,6 +154,45 @@ class App:
                 await w.wait_closed()
             except:
                 pass
+
+    def _send_401(self, w):
+        w.write(
+            b"HTTP/1.1 401 Unauthorized\r\n"
+            b'WWW-Authenticate: Basic realm="Restricted Access"\r\n\r\n'
+            b"401 Authorization Required"
+        )
+
+    def _send_403(self, w):
+        w.write(
+            b"HTTP/1.1 403 Forbidden\r\n\r\n"
+            b"403 Forbidden"
+        )
+
+    def _send_404(self, w):
+        w.write(
+            b"HTTP/1.1 404 Not Found\r\n\r\n"
+            b"Not Found"
+        )
+
+    def _send_503(self, w):
+        w.write(
+            b"HTTP/1.1 503 Busy\r\n"
+            b"Connection: close\r\n\r\n"
+        )
+
+    async def _authorization(self, r, w):
+        if self._auth:
+            client_id = self._auth.hash_password(r.headers['user-agent'])  # идентификация клиента по user-agent.
+
+            if self._auth.is_blocked(client_id):
+                self._send_403(w)
+                return False
+
+            if not await self._auth.check(r.headers.get("authorization"), client_id):
+                self._send_401(w)
+                return False
+
+        return True
 
     async def serve(self):
         """Run web-server"""

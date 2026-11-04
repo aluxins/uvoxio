@@ -171,6 +171,10 @@ class APPService(Service):
             event_id = self.event.id
             data = self.event.data
 
+            if event_id == self.bus.EVT_SECURITY_PASSWORD:
+                self.service("http").auth.upd_password(data)
+                print("EVT_SECURITY_PASSWORD:", data)
+
             if event_id == self.bus.EVT_CARD_IN:
                 if self.debug: print("CARD:", data)
                 if self.parameter_buffer.get("card_uid") != data:

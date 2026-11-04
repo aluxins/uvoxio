@@ -1,27 +1,28 @@
+import asyncio
 from ubinascii import a2b_base64, hexlify
 from hashlib import sha256
 import utime
 
-"""
-Basic Authenticate.
-"""
-
 
 class BasicAuth:
+    """
+    Basic Authenticate.
+    """
+
     MAX_ATTEMPTS = 5  # максимальное количество неудачных попыток авторизации.
     BLOCK_TIME = 30  # блокировка авторизации в секундах.
 
-    def __init__(self, user, password, password_hashing=False):
+    def __init__(self, user, password):
         self._attempts = {}  # {ip: (count, last_time)} - хранилище неуспешных попыток авторизации.
         self._user = user
         self._password = password
-        self._password_hashing = password_hashing
 
-    def check(self, header):
+    async def check(self, header, ip):
         """
         Безопасная проверка HTTP Basic авторизации.
 
         Args:
+            ip: идентификатор клиента.
             header: заголовок Authorization, который передает клиент.
         """
 
@@ -46,14 +47,26 @@ class BasicAuth:
 
         username, password = decoded.split(":", 1)
 
+        if not self._check_success(username, password):
+            self._register_fail(ip)
+            await asyncio.sleep_ms(300)
+            return False
+
+        self._register_success(ip)
+
+        return True
+
+    def _check_success(self, username, password):
+
         # сравнение пользователя
         if not self._secure_compare(username, self._user):
             return False
 
         # сравнение хеша пароля
-        password_hash = self.hash_password(password)
+        if not self._secure_compare(self.hash_password(password), self._password):
+            return False
 
-        return self._secure_compare(password_hash, self._password)
+        return True
 
     def _secure_compare(self, a, b):
         """
@@ -68,11 +81,10 @@ class BasicAuth:
 
         return result == 0
 
-    def hash_password(self, password):
-        if self._password_hashing:
-            h = sha256(password.encode())
-            return hexlify(h.digest()).decode()
-        return password
+    @staticmethod
+    def hash_password(password):
+        h = sha256(password.encode())
+        return hexlify(h.digest()).decode()
 
     def is_blocked(self, ip):
         if ip not in self._attempts:
@@ -88,7 +100,7 @@ class BasicAuth:
                 self._attempts[ip] = (0, 0)
         return False
 
-    def register_fail(self, ip):
+    def _register_fail(self, ip):
         now = utime.time()
         count, _ = self._attempts.get(ip, (0, 0))
         self._attempts[ip] = (count + 1, now)
@@ -102,3 +114,6 @@ class BasicAuth:
         while len(self._attempts) > n:
             oldest = min(self._attempts, key=lambda k: self._attempts[k][1])
             del self._attempts[oldest]
+
+    def upd_password(self, password):
+        self._password = password

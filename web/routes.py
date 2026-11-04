@@ -3,8 +3,7 @@ import time
 import lib.aioweb as web
 import uasyncio as asyncio
 import json
-from web.basic_auth import BasicAuth
-
+from core.helpers import hash_sha256
 
 
 class Routes:
@@ -30,7 +29,6 @@ class Routes:
         self._get_parameters = get_parameters_handler
         self._debug = debug
 
-        self._auth = BasicAuth(config.get("WEB_SERVER_USERNAME"), config.get("WEB_SERVER_PASSWORD"))
         self._board_data = {"info": {k: None for k in ["IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version"]}}
         self._events_list = {k: None for k in ["card", "distance", "wifi_rssi", "uptime", "ram_percent"]}
 
@@ -40,44 +38,22 @@ class Routes:
 
         self._fs_lock = asyncio.Lock()
 
-
-    # Конструктор web-страницы.
     async def __web_page(self, r, w, events=True, path='index.html', data=None):
+        """
+        Конструктор web-страницы.
+        """
+
         try:
-            client_id = self._auth.hash_password(r.headers['user-agent']) # идентификация клиента по user-agent.
-            if self._auth.is_blocked(client_id):
-                await self.__send_403(w)
-                return False
-
-            if not self._auth.check(r.headers.get("authorization")):
-                self._auth.register_fail(client_id)
-                await asyncio.sleep_ms(300)
-                await self.__send_401(w)
-                return False
-
             await self.__send_200(w, events, path, data)
             return True
         except Exception as e:
-           if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
-
-    async def __send_401(self, w):
-        w.write(b'HTTP/1.1 401 Unauthorized\r\n')
-        w.write(b'Content-Type: text/html; charset=utf-8\r\n')
-        w.write(b'WWW-Authenticate: Basic realm="Restricted Content"\r\n')
-        w.write(b'\r\n')
-        w.write(b'401 Authorization Required')
-        return
-
-    async def __send_403(self, w):
-        w.write(b'HTTP/1.1 403 Forbidden\r\n')
-        w.write(b'Content-Type: text/html; charset=utf-8\r\n')
-        w.write(b'\r\n')
-        w.write(b'403 Forbidden')
-        return
+            if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
+            return False
 
     async def __send_200(self, w, events, path, data):
         ext = '.' + path.split(".")[-1]
         content_type = self.MIME_TYPES.get(ext, "text/plain")
+
         w.write(b'HTTP/1.1 200 OK\r\n')
         w.write(b'Content-Type: ' + content_type.encode() + b'; charset=utf-8\r\n')
 
@@ -111,7 +87,7 @@ class Routes:
         try:
             with open(path, "rb") as f:
                 while True:
-                    chunk = f.read(16)  # Маленький размер для снижения пиковой нагрузки
+                    chunk = f.read(32)  # Маленький размер для снижения пиковой нагрузки
                     if not chunk:
                         break
                     w.write(chunk)
@@ -123,6 +99,7 @@ class Routes:
                 f.close()
         except OSError:
             w.write(b'File not found: ' + path)
+
     # -------------------------
     # Обработчик маршрутов
     # -------------------------
@@ -130,7 +107,7 @@ class Routes:
         web_page = self.__web_page
 
         # Начальная страница.
-        @self._app.route('/')
+        @self._app.route('/', auth=True)
         async def handler(r, w):
             self._board_data_set()
             await web_page(r, w, data=self._board_data)
@@ -138,117 +115,112 @@ class Routes:
             await w.drain()
 
         # Изменение дистанции сенсора.
-        @self._app.route('/sensor')
+        @self._app.route('/sensor', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='sensor.html', data={'sensor_value': self._get_parameters('Radar distance')})
             await w.drain()
 
         # Сохранение значения дистанции сенсора.
-        @self._app.route('/sensor', methods=['POST'])
+        @self._app.route('/sensor', methods=['POST'], auth=True)
         async def handler(r, w):
-            if self._auth.auth_basic(r):
-                body = await r.read(1024)
-                form = web.parse_qs(body.decode())
-                level = int(form.get('level'))
-                if 7 <= level <= 100:
-                    self._bus.push(self._bus.EVT_SET_RADAR_DISTANCE, level)
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            level = int(form.get('level'))
+            if 7 <= level <= 100:
+                self._bus.push(self._bus.EVT_SET_RADAR_DISTANCE, level)
             await web_page(r, w, events=False, path='sensor_update.html')
             await w.drain()
 
         # Сканирование сетей WiFi.
-        @self._app.route('/wifi')
+        @self._app.route('/wifi', auth=True)
         async def handler(r, w):
             #ssids = sorted(ssid.decode('utf-8') for ssid, *_ in self._wifi.wlan_sta.scan()) if self._auth_basic(r) else []
-
             ssids = await self._wifi_scan()
             await web_page(r, w, path='wifi.html', data={'ssids': ssids})
-
             await w.drain()
 
         # Сохранение сети WiFi.
-        @self._app.route('/wifi', methods=['POST'])
+        @self._app.route('/wifi', methods=['POST'], auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='wifi_update.html')
-            if self._auth.auth_basic(r):
-                body = await r.read(1024)
-                form = web.parse_qs(body.decode())
-                ssid = form.get('ssid')
-                password = form.get('password')
-                if ssid and password:
-                    await self._wifi_scan(ssid, password)
-                await w.drain()
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            ssid = form.get('ssid')
+            password = form.get('password')
+            if ssid and password:
+                await self._wifi_scan(ssid, password)
+            await w.drain()
 
         # Доступ (ключи).
-        @self._app.route('/keys')
+        @self._app.route('/keys', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='keys.html', data={'keys': self._config.get("KEYS")})
             await w.drain()
 
         # Сохранение ключа.
-        @self._app.route('/keys', methods=['POST'])
+        @self._app.route('/keys', methods=['POST'], auth=True)
         async def handler(r, w):
-            if self._auth.auth_basic(r):
-                body = await r.read(1024)
-                form = web.parse_qs(body.decode())
-                key = form.get('key')
-                if key:
-                    self._config.set("KEYS", key)
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            key = form.get('key')
+            if key:
+                self._config.set("KEYS", key)
             await web_page(r, w, events=False, path='keys_update.html')
             await w.drain()
 
         # Удаление ключа.
-        @self._app.route('/key_remove', methods=['POST'])
+        @self._app.route('/key_remove', methods=['POST'], auth=True)
         async def handler(r, w):
-            if self._auth.auth_basic(r):
-                body = await r.read(1024)
-                form = web.parse_qs(body.decode())
-                key = form.get('key')
-                self._config.delete_item("KEYS", key)
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            key = form.get('key')
+            self._config.delete_item("KEYS", key)
             await web_page(r, w, events=False, path='keys_update.html')
             await w.drain()
 
         # Безопасность.
-        @self._app.route('/security')
+        @self._app.route('/security', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='security.html')
             await w.drain()
 
         # Сохранение нового пароля.
-        @self._app.route('/security', methods=['POST'])
+        @self._app.route('/security', methods=['POST'], auth=True)
         async def handler(r, w):
             validate_error = 'ok'
             new = None
 
-            if self._auth.auth_basic(r):
-                body = await r.read(1024)
-                form = web.parse_qs(body.decode())
-                old = form.get('old')
-                new = form.get('new')
-                confirm = form.get('confirm')
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            old = hash_sha256(form.get('old'))
+            new = hash_sha256(form.get('new'))
+            confirm = hash_sha256(form.get('confirm'))
 
-                if new != confirm or len(new) < 8:
-                    validate_error = 'invalid-new'
-                if self._config.get("WEB_SERVER_PASSWORD") != old:
-                    validate_error = 'invalid-old'
+            if new != confirm or len(form.get('new')) < 8:
+                validate_error = 'invalid-new'
+            if self._config.get("WEB_SERVER_PASSWORD") != old:
+                validate_error = 'invalid-old'
             # Страница формируется перед изменением пароля для отображения сообщения об успехе.
             await web_page(r, w, path='security.html', data={'validate': [validate_error]})
             if new and validate_error == 'ok':
                 self._config.set("WEB_SERVER_PASSWORD", new)
+                self._bus.push(self._bus.EVT_SECURITY_PASSWORD, new)
+            await w.drain()
 
         # Styles.
-        @self._app.route('/styles.css')
+        @self._app.route('/styles.css', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='styles.css')
             await w.drain()
 
         # Script JS.
-        @self._app.route('/script.js')
+        @self._app.route('/script.js', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='script.js')
             await w.drain()
 
         # Sprite svg.
-        @self._app.route('/sprite.svg')
+        @self._app.route('/sprite.svg', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='sprite.svg')
             await w.drain()
@@ -266,14 +238,8 @@ class Routes:
             await w.drain()
 
         # Обработчик EventSource.
-        @self._app.route('/events')
+        @self._app.route('/events', auth=True)
         async def events_handler(r, w):
-
-            #
-            # Авторизация.
-            #
-            if not self._auth.auth_basic(r):
-                return
 
             #
             # Закрываем старое SSE соединение.
@@ -388,9 +354,13 @@ class Routes:
         except Exception as error:
             if self._debug: print(f"Ошибка events: {error}")
 
-    # Ресурсы микроконтроллера.
     def _board_data_set(self):
-        # Return bad data in format [{"title": "foo", "value": "bar"}]
+        """
+        Ресурсы микроконтроллера.
+        Return data in format [{"title": "foo", "value": "bar"}]
+
+        """
+
         health = self._health()
         for key in self._board_data["info"]:
             self._board_data["info"][key] = self._get_parameters(key)
