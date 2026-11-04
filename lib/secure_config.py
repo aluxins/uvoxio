@@ -4,55 +4,60 @@ import utime
 import uhashlib
 from cryptolib import aes
 from urandom import getrandbits
+from ubinascii import hexlify
+from machine import unique_id
 from core.helpers import makedirs
 
-'''
-Библиотека системы хранения конфигурации.
 
-Особенности:
-    - AES-CBC шифрование
-    - HMAC-SHA256 проверка целостности
-    - PBKDF2-подобное усиление ключа
-    - wear-leveling (кольцо файлов)
-    - dual-config + crash recovery
-    - atomic write
-    - защита от rollback (counter)
-    - кэш в RAM
-    - ограничение записи во flash
-
-Использование:
-    config = SecureConfig("config", "device_secret_password")
-    config.set("wifi_ssid", "HomeWiFi")
-    config.set("wifi_pass", "12345678")
-    print(config.get("wifi_ssid"))
-    
-Структура зашифрованного файла:
-    [16B salt]
-    [16B IV]
-    [ciphertext]
-    [32B HMAC]
-    
-Как выглядят файлы во flash:
-    config_0.sec
-    config_1.sec
-    config_2.sec
-    config_3.sec
-
-Каждая запись идёт в следующий слот. Память flash изнашивается в 4 раза медленнее (wear-leveling).
-Если питание пропало при записи, config_2.sec.tmp будет проигнорирован. Загрузится последний валидный слот (Crash recovery).
-Каждый конфиг содержит _counter. Система выбирает самый новый (Rollback защита).
-'''
 class SecureConfig:
+    """
+    Библиотека системы хранения конфигурации.
+
+    Особенности:
+        - AES-CBC шифрование
+        - HMAC-SHA256 проверка целостности
+        - PBKDF2-подобное усиление ключа
+        - wear-leveling (кольцо файлов)
+        - dual-config + crash recovery
+        - atomic write
+        - защита от rollback (counter)
+        - кэш в RAM
+        - ограничение записи во flash
+
+    Использование:
+        config = SecureConfig("config", "device_secret_password")
+        config.set("wifi_ssid", "HomeWiFi")
+        config.set("wifi_pass", "12345678")
+        print(config.get("wifi_ssid"))
+
+    Структура зашифрованного файла:
+        [16B salt]
+        [16B IV]
+        [ciphertext]
+        [32B HMAC]
+
+    Как выглядят файлы во flash:
+        config_0.sec
+        config_1.sec
+        config_2.sec
+        config_3.sec
+
+    Каждая запись идёт в следующий слот. Память flash изнашивается в 4 раза медленнее (wear-leveling).
+    Если питание пропало при записи, config_2.sec.tmp будет проигнорирован. Загрузится последний валидный слот (Crash recovery).
+    Каждый конфиг содержит _counter. Система выбирает самый новый (Rollback защита).
+    """
 
     VERSION = 1
     SLOT_COUNT = 4 # Количество слотов.
     SAVE_INTERVAL = 10 # Интервал сохранения.
 
-    def __init__(self, password, prefix=None, path=None):
+    def __init__(self, default, prefix=None, path=None, salt=None, debug=False):
 
-        self.password = password
+        self.default = default
         self.prefix = prefix
         self.path = path
+        self.password = self.password(salt)
+        self.debug = debug
 
         self._dirty = False
         self._last_save = 0
@@ -65,9 +70,22 @@ class SecureConfig:
         self.counter = 0
         self.slot = 0
 
+        self._config_init()
+
+    def _config_init(self):
+
         self._makedirs(self.path)
 
         self._load_or_create()
+
+        for key, value in self.default.items():
+            if not self.get(key):
+                self.set(key, value)
+
+        utime.sleep_ms(100)
+
+        if self.debug: print(self.data)
+
 
     # ------------------------------------------------
     # HMAC-SHA256
@@ -342,3 +360,15 @@ class SecureConfig:
 
         except:
             pass
+
+    # ------------------------------------------------
+    # The secret password for encrypting device configuration
+    # files is a combination of the device’s unique_id + salt.
+    # ------------------------------------------------
+
+    @staticmethod
+    def password(salt):
+
+        uid = unique_id()
+        h = uhashlib.sha256(uid + salt)
+        return hexlify(h.digest())
