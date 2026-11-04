@@ -188,11 +188,11 @@ class WifiManager:
                 authmode=self.ap_authmode,
             )
 
-            if self.wlan_ap.active():
+        if self.wlan_ap.active():
 
-                self.state = WifiState.CONFIG_PORTAL
+            self.state = WifiState.CONFIG_PORTAL
 
-                return True
+            return True
 
         return False
 
