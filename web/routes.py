@@ -101,12 +101,16 @@ class Routes:
         try:
             with open(path, "rb") as f:
                 while True:
-                    chunk = f.read(512)
+                    chunk = f.read(16)  # Маленький размер для снижения пиковой нагрузки
                     if not chunk:
                         break
                     w.write(chunk)
-                    await asyncio.sleep_ms(0)
-                #f.close()
+
+                    chunk = None
+                    gc.collect()
+                    await asyncio.sleep_ms(1)
+
+                f.close()
         except OSError:
             w.write(b'File not found: ' + path)
     # -------------------------
