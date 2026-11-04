@@ -1,4 +1,6 @@
 import os
+from ubinascii import hexlify
+from hashlib import sha256
 
 def version_compare(new: str, old: str):
     """
@@ -68,3 +70,7 @@ def makedirs(path):
                 raise RuntimeError(
                     f"Error creating the directory '{current}': {e}"
                 )
+
+def hash_sha256(text):
+    h = sha256(text.encode())
+    return hexlify(h.digest()).decode()
