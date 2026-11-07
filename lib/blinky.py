@@ -12,9 +12,10 @@ class Blinky:
     Меньшее значение priority = выше приоритет.
     """
 
-    def __init__(self, led, list_blinky, debug=False):
+    def __init__(self, led, list_blinky, inverse=False, debug=False):
 
         self._led = led
+        self.inverse = inverse
         self._debug = debug
 
         self._list_blinky = self._precondition(list_blinky)
@@ -104,26 +105,42 @@ class Blinky:
         cfg = self._current_flash
 
         if not cfg:
-            self._led.on()
+            self._led_off()
             return False
 
         if not cfg[3]:
-            self._led.on()
+            self._led_off()
             return False
 
-        # OFF
-        if self.toggle == 1:
-            self._led.on()
-            self.toggle = 2
-
-        # ON
-        else:
-            self._led.off()
-            self.toggle = 1
+        self._led_toggle()
 
         self._current_wait = cfg[self.toggle]
 
         return True
+
+    def _led_toggle(self):
+
+        # OFF
+        if self.toggle == 1:
+            self._led_off()
+            self.toggle = 2
+
+        # ON
+        else:
+            self._led_on()
+            self.toggle = 1
+
+    def _led_off(self):
+        if self.inverse:
+            self._led.on()
+        else:
+            self._led.off()
+
+    def _led_on(self):
+        if self.inverse:
+            self._led.off()
+        else:
+            self._led.on()
 
     def _get_active_mode(self):
 

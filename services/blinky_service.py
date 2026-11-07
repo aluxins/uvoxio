@@ -10,7 +10,7 @@ class BlinkyService(Service):
         self.led_pin_board = led_pin_board
         self.list_blinky = list_blinky
 
-        self.blinky = Blinky(led_pin_board, list_blinky, self.debug)
+        self.blinky = Blinky(led_pin_board, list_blinky, debug=self.debug)
 
 
     async def initialize(self):
