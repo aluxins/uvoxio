@@ -1,8 +1,25 @@
-from core.helpers import device_id
+from core.helpers import device_id, hash_sha256
+from random import randrange
 
 CONFIG = {
 
-    'MQTTService': {
+    "SecureConfig": {
+        "device_settings": {
+            "AP_SSID": "Guardix_" + str(randrange(999)) + device_id()[-4:],
+            "AP_PASSWORD": "12345678",
+            "STA_SSID": "",
+            "STA_PASSWORD": "",
+            "WEB_SERVER_USERNAME": "admin",
+            "WEB_SERVER_PASSWORD": hash_sha256("password"),
+            "KEYS": []
+        },
+
+        "prefix": "cfg",
+        "path": "flash/config",
+        "salt": b'K7S$ha9Ne' # product salt
+    },
+
+    "MQTTService": {
         "client_id": "guardix24g_" + device_id(),
         "host": "192.168.0.15",
         "port": 1883,
@@ -21,5 +38,6 @@ CONFIG = {
             [b"device/distance", 1]
         ]
     },
+
 
 }

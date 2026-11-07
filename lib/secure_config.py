@@ -51,12 +51,18 @@ class SecureConfig:
     SLOT_COUNT = 4 # Количество слотов.
     SAVE_INTERVAL = 10 # Интервал сохранения.
 
-    def __init__(self, default, prefix=None, path=None, salt=None, debug=False):
+    def __init__(self, config, debug=False):
+        """
 
-        self.default = default
-        self.prefix = prefix
-        self.path = path
-        self.password = self.password(salt)
+        Args:
+            config (dict): Словарь конфигурации устройства.
+            debug:
+        """
+
+        self.default = config.get("device_settings", {})
+        self.prefix = config.get("prefix", "")
+        self.path = config.get("path", "")
+        self.password = self.password(config.get("salt", ""))
         self.debug = debug
 
         self._dirty = False
