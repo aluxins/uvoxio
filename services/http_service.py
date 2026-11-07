@@ -14,17 +14,17 @@ class HTTPService(Service):
         "WiFiService",
     )
 
-    def __init__(self, wifi, config, get_parameters_handler):
+    def __init__(self, wifi, device_settings, get_parameters_handler):
 
         super().__init__()
 
         self.wifi = wifi
-        self.config = config
+        self.config = device_settings
         self.get_parameters_handler = get_parameters_handler
 
         self.auth = BasicAuth(
-                config.get("WEB_SERVER_USERNAME"),
-                config.get("WEB_SERVER_PASSWORD")
+                device_settings.get("WEB_SERVER_USERNAME"),
+                device_settings.get("WEB_SERVER_PASSWORD")
             )
         self.client = web.App(
             host='0.0.0.0',

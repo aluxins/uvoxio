@@ -39,11 +39,11 @@ class APPService(Service):
 
     CHECK = 60
 
-    def __init__(self, bus_mqtt, config, parameter_buffer, set_distance_handler, version):
+    def __init__(self, bus_mqtt, device_settings, parameter_buffer, set_distance_handler, version):
         super().__init__()
         self.bus_mqtt = bus_mqtt
         self.blinky = None
-        self.config = config
+        self.device_settings = device_settings
         self.parameter_buffer = parameter_buffer
         self.set_distance_handler = set_distance_handler
         self.version = version
@@ -126,7 +126,7 @@ class APPService(Service):
 
         # Переключение снятие/постановки режима охраны.
         if self.parameter_buffer.get("card_uid"):
-            if self.parameter_buffer.get("card_uid") in self.config.get("KEYS"):
+            if self.parameter_buffer.get("card_uid") in self.device_settings.get("KEYS"):
 
                 # Alarm off.
                 if self.parameter_buffer.get("alarm") and time() - self.parameter_buffer.get("alarm_time") >= 30:
