@@ -2,6 +2,7 @@ import uasyncio as asyncio
 import gc
 import machine
 from core.profiler import Profiler
+from core.queues.event_queue import EventQueue
 from core.service import Service
 from app.config import CONFIG
 
@@ -47,7 +48,7 @@ class Supervisor:
 
     def __init__(
         self,
-        bus,
+        bus: EventQueue,
         timeout=5000,
         debug=False,
         auto_threshold = False
