@@ -39,5 +39,18 @@ CONFIG = {
         ]
     },
 
+    "BlinkyService": {
+        "list": {
+            "alarm_toggle": [0, 100, 100],
+            "card_not_found": [0, 1000, 1000],
+            "card_reader": [1, 1000, False],
+            "wifi_connect": [2, 300, 5000],
+            "wifi_at_mode": [3, 1000, 500],
+            "default": [4, 5000, False]
+        },
+
+        "inverse": False
+    },
+
 
 }

@@ -4,16 +4,20 @@ from lib.blinky import Blinky
 
 class BlinkyService(Service):
 
-    def __init__(self, led_pin_board, list_blinky):
+    def __init__(self, led_pin):
 
         super().__init__()
-        self.led_pin_board = led_pin_board
-        self.list_blinky = list_blinky
-
-        self.blinky = Blinky(led_pin_board, list_blinky, debug=self.debug)
-
+        self.led_pin = led_pin
+        self.blinky = None
 
     async def initialize(self):
+
+        self.blinky = Blinky(
+            self.led_pin,
+            self.config.get("list", {"default": [0, 500, 500]}),
+            self.config.get("inverse", False),
+            self.debug
+        )
 
         if self.debug: print("Starting blinky service.")
 
