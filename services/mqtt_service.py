@@ -6,26 +6,27 @@ from core.queues.mqtt_queue import MQTTQueue
 
 class MQTTService(Service):
 
-    NAME = "mqtt"
-
     SLEEP = 200
 
     DEPENDS = (
-        "wifi",
+        "WiFiService",
     )
 
-    def __init__(self, mqtt_config, bus_mqtt, wifi):
+    def __init__(self, bus_mqtt):
         super().__init__()
-        self.mqtt_config = mqtt_config
         self.bus_mqtt = bus_mqtt
-        self.wifi = wifi
+        self.queue = None
         self._mqtt = None
+        self._event = None
+
+    async def initialize(self):
+
         self._event = Event()
 
-        normal_capacity = int(self.mqtt_config.get("queue_normal_limit", 50))
-        priority_capacity = int(self.mqtt_config.get("queue_priority_limit", 10))
-        normal_spill_batch = int(self.mqtt_config.get("queue_normal_spill_batch", int(normal_capacity / 2)))
-        priority_spill_batch = int(self.mqtt_config.get("queue_priority_spill_batch", int(priority_capacity / 2)))
+        normal_capacity = int(self.config.get("queue_normal_limit", 50))
+        priority_capacity = int(self.config.get("queue_priority_limit", 10))
+        normal_spill_batch = int(self.config.get("queue_normal_spill_batch", int(normal_capacity / 2)))
+        priority_spill_batch = int(self.config.get("queue_priority_spill_batch", int(priority_capacity / 2)))
 
         self.queue = MQTTQueue(
             normal_capacity,
@@ -34,9 +35,7 @@ class MQTTService(Service):
             priority_spill_batch
         )
 
-    async def initialize(self):
-
-        self._mqtt = MQTTAsync(self.mqtt_config, self.queue, self.on_message, self.publish_pid, self.publish_status, debug=False)
+        self._mqtt = MQTTAsync(self.config, self.queue, self.on_message, self.publish_pid, self.publish_status, debug=False)
         await self._mqtt.start()
 
     async def shutdown(self):

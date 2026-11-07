@@ -4,8 +4,6 @@ from lib.blinky import Blinky
 
 class BlinkyService(Service):
 
-    NAME = "blinky"
-
     def __init__(self, led_pin_board, list_blinky):
 
         super().__init__()

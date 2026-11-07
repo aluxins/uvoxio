@@ -7,12 +7,11 @@ from lib.basic_auth import BasicAuth
 
 
 class HTTPService(Service):
-    NAME = "http"
 
     SLEEP = 10
 
     DEPENDS = (
-        "wifi",
+        "WiFiService",
     )
 
     def __init__(self, wifi, config, get_parameters_handler):

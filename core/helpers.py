@@ -1,6 +1,8 @@
 import os
 from ubinascii import hexlify
 from hashlib import sha256
+from machine import unique_id
+
 
 def version_compare(new: str, old: str):
     """
@@ -41,6 +43,7 @@ def percentage_difference(number1: int | float, number2: int | float, precision:
     ) * 100
     return round(diff) if precision is None else round(diff, precision)
 
+
 def makedirs(path):
     """
     Создать каталог со всеми отсутствующими
@@ -71,6 +74,18 @@ def makedirs(path):
                     f"Error creating the directory '{current}': {e}"
                 )
 
+
 def hash_sha256(text):
     h = sha256(text.encode())
     return hexlify(h.digest()).decode()
+
+
+def device_id():
+    """
+    Уникальный идентификатор устройства.
+
+    Returns (str):
+
+    """
+
+    return unique_id().hex() # "".join("{:02X}".format(b) for b in unique_id())

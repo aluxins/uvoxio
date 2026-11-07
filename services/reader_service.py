@@ -3,8 +3,6 @@ from core.service import Service
 
 class ReaderService(Service):
 
-    NAME = "reader"
-
     SLEEP = 50
 
     def __init__(self, reader):

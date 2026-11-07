@@ -3,9 +3,9 @@ from time import ticks_ms, ticks_diff
 from core.service import Service
 from lib.wifi_manager import WifiManager
 from asyncio import sleep_ms
-class WiFiService(Service):
 
-    NAME = "wifi"
+
+class WiFiService(Service):
 
     SLEEP = 10_000
 

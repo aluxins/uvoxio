@@ -6,8 +6,6 @@ from core.service import Service
 
 class RadarService(Service):
 
-    NAME = "radar"
-
     SLEEP = 10
 
     # Интервал времени в ms, через который будет произведена повторная

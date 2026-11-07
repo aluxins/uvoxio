@@ -3,6 +3,7 @@ import gc
 import machine
 from core.profiler import Profiler
 from core.service import Service
+from app.config import CONFIG
 
 
 class Supervisor:
@@ -70,19 +71,29 @@ class Supervisor:
 
         gc.threshold(self.GC_THRESHOLD)
 
-    def register(self, service: Service):
+    def register(self, service_class, *args):
         """
         Регистрация сервиса.
+
+        Args:
+            service_class: Service class
         """
+
+        name = service_class.__name__
+
+        service = service_class(
+            *args
+        )
 
         if service.COORDINATOR:
             service.service = self.service
 
         service.bus = self._bus
         service.profiler = self._profiler
+        service.config = CONFIG.get(name, {})
         service.debug = self.debug
 
-        self.services[service.NAME] = {
+        self.services[name] = {
 
             "service": service,
 
@@ -97,7 +108,7 @@ class Supervisor:
         for dep in service.DEPENDS:
 
             if not self.services[dep]["service"].ready:
-                if self.debug: print(f"The '{service.NAME}' service is waiting for '{dep}' dependency.")
+                if self.debug: print(f"The '{service.__class__.__name__}' service is waiting for '{dep}' dependency.")
                 return False
 
         return True

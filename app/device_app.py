@@ -29,22 +29,19 @@ def to_unix(dt):
 
 class APPService(Service):
 
-    NAME = "app"
-
     SLEEP = 10
 
     DEPENDS = (
-        "wifi", "blinky"
+        "WiFiService", "BlinkyService"
     )
 
     COORDINATOR = True
 
     CHECK = 60
 
-    def __init__(self, bus_mqtt, wifi, config, parameter_buffer, set_distance_handler, version):
+    def __init__(self, bus_mqtt, config, parameter_buffer, set_distance_handler, version):
         super().__init__()
         self.bus_mqtt = bus_mqtt
-        self.wifi = wifi
         self.blinky = None
         self.config = config
         self.parameter_buffer = parameter_buffer
@@ -109,7 +106,7 @@ class APPService(Service):
 
     async def initialize(self):
         sync_time = None
-        self.blinky = self.service("blinky")
+        self.blinky = self.service("BlinkyService")
         self.parameter_init()
 
     async def step(self):
@@ -172,7 +169,7 @@ class APPService(Service):
             data = self.event.data
 
             if event_id == self.bus.EVT_SECURITY_PASSWORD:
-                self.service("http").auth.upd_password(data)
+                self.service("HTTPService").auth.upd_password(data)
                 print("EVT_SECURITY_PASSWORD:", data)
 
             if event_id == self.bus.EVT_CARD_IN:
@@ -234,7 +231,7 @@ class APPService(Service):
             if event_id == self.bus.EVT_MQTT_PUBLISH_STATUS:
 
                 if data[1] == 1:
-                    self.service("wifi").ping_update()
+                    self.service("WiFiService").ping_update()
                 print("MQTT publish status: ", data)
 
         if self._test >= 10000:

@@ -11,9 +11,6 @@ class Service:
     Сервис не создает asyncio.Task самостоятельно.
     """
 
-    # Имя сервиса.
-    NAME = "service"
-
     # Пауза в ms между вызовами step().
     SLEEP = 0
 
@@ -34,6 +31,7 @@ class Service:
         self.service = None
         self.bus = None
         self.profiler = None
+        self.config = None
         self.debug = False
 
         self._state = ServiceState.STOPPED
@@ -43,7 +41,7 @@ class Service:
         self.last_error = None
 
         self._info = {
-            "name": self.NAME,
+            "name": self.__class__.__name__,
             "depends": self.DEPENDS,
             "state": 0,
             "uptime": 0,
@@ -92,7 +90,7 @@ class Service:
             while True:
 
                 await self.profiler.profile(
-                    self.NAME,
+                    self.__class__.__name__,
                     self.step
                 )
 
