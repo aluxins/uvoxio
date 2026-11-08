@@ -6,10 +6,12 @@ from cryptolib import aes
 from urandom import getrandbits
 from ubinascii import hexlify
 from machine import unique_id
+
+from core.base_settings import BaseSettings
 from core.helpers import makedirs
 
 
-class SecureConfig:
+class SecureConfig(BaseSettings):
     """
     Библиотека системы хранения конфигурации.
 
