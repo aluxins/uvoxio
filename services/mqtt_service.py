@@ -12,14 +12,9 @@ class MQTTService(Service):
         "WiFiService",
     )
 
-    def __init__(self, bus_mqtt):
-        super().__init__()
-        self.bus_mqtt = bus_mqtt
-        self.queue = None
-        self._mqtt = None
-        self._event = None
+    def __init__(self, **kwargs):
 
-    async def initialize(self):
+        super().__init__(**kwargs)
 
         self._event = Event()
 
@@ -35,8 +30,30 @@ class MQTTService(Service):
             priority_spill_batch
         )
 
-        self._mqtt = MQTTAsync(self.config, self.queue, self.on_message, self.publish_pid, self.publish_status, debug=False)
+        self._mqtt = MQTTAsync(
+            self.config,
+            self.queue,
+            self.on_message,
+            self.publish_pid,
+            self.publish_status,
+            debug=False
+        )
+
+    async def initialize(self):
+
         await self._mqtt.start()
+
+    async def push(self, data):
+        # When we have messages with the retain flag set, only one last message with that flag is sent!
+        # Когда у нас есть сообщения с установленным флагом сохранения, отправляется только одно последнее
+        # сообщение с этим флагом!
+        # return: None od PID for QoS==1 (only if the message is sent immediately, otherwise it returns None)
+        status = await self._mqtt.publish(data)
+        if self.debug: print("MQTT:", data, "Status:", status)
+        if self.debug: print("MQTT service queue:", self._mqtt.queue)
+        if self.debug: print("MQTT client queue stat:", len(self._mqtt.client.msg_to_send),
+                             len(self._mqtt.client.sub_to_send),
+                             len(self._mqtt.client.msg_to_confirm), len(self._mqtt.client.sub_to_confirm))
 
     async def shutdown(self):
 
@@ -44,22 +61,7 @@ class MQTTService(Service):
 
     async def step(self):
 
-        # Обработка событий.
-        if self.bus_mqtt.pop(self._event):
-
-            event_id = self._event.id
-            data = self._event.data
-
-            if event_id == self.bus_mqtt.EVT_MQTT_PUBLISH:
-                # When we have messages with the retain flag set, only one last message with that flag is sent!
-                # Когда у нас есть сообщения с установленным флагом сохранения, отправляется только одно последнее
-                # сообщение с этим флагом!
-                # return: None od PID for QoS==1 (only if the message is sent immediately, otherwise it returns None)
-                status = await self._mqtt.publish(data)
-                if self.debug: print("MQTT:", data, "Status:", status)
-                if self.debug: print("MQTT service queue:", self._mqtt.queue)
-                if self.debug: print("MQTT client queue stat:", len(self._mqtt.client.msg_to_send), len(self._mqtt.client.sub_to_send),
-                                     len(self._mqtt.client.msg_to_confirm), len(self._mqtt.client.sub_to_confirm))
+        pass
 
     def on_message(self, topic, msg, retained, qos):
         """

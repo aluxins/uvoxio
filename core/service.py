@@ -26,13 +26,23 @@ class Service:
     # Сервис-координатор, который вызывает методы других сервисов.
     COORDINATOR = False
 
-    def __init__(self):
+    def __init__(
+            self,
+            bus=None,
+            profiler=None,
+            config=None,
+            settings=None,
+            params=None,
+            debug=False
+    ):
 
         self.service = None
-        self.bus = None
-        self.profiler = None
-        self.config = None
-        self.debug = False
+        self.bus = bus
+        self.profiler = profiler
+        self.config = config # Неизменяемые параметры сервиса, заданные в коде
+        self.settings = settings # Изменяемые настройки, хранящиеся во Flash
+        self.params = params # Текущие динамические параметры устройства в RAM
+        self.debug = debug
 
         self._state = ServiceState.STOPPED
 

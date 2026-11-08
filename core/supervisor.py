@@ -1,8 +1,10 @@
 import uasyncio as asyncio
 import gc
 import machine
+
+from core.base_settings import BaseSettings
+from core.parameter_buffer import ParameterBuffer
 from core.profiler import Profiler
-from core.queues.event_queue import EventQueue
 from core.service import Service
 from app.config import CONFIG
 
@@ -48,13 +50,17 @@ class Supervisor:
 
     def __init__(
         self,
-        bus: EventQueue,
+        bus,
+        settings: BaseSettings,
+        params: ParameterBuffer,
         timeout=5000,
         debug=False,
         auto_threshold = False
     ):
 
         self._bus = bus
+        self._settings = settings
+        self._params = params
         self._auto_threshold = auto_threshold
         self.debug = debug
 
@@ -83,16 +89,17 @@ class Supervisor:
         name = service_class.__name__
 
         service = service_class(
-            *args
+            *args,
+            bus=self._bus,
+            profiler=self._profiler,
+            config=CONFIG.get(name, {}),
+            settings=self._settings,
+            params=self._params,
+            debug=self.debug
         )
 
         if service.COORDINATOR:
             service.service = self.service
-
-        service.bus = self._bus
-        service.profiler = self._profiler
-        service.config = CONFIG.get(name, {})
-        service.debug = self.debug
 
         self.services[name] = {
 

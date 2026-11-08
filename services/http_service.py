@@ -14,23 +14,22 @@ class HTTPService(Service):
         "WiFiService",
     )
 
-    def __init__(self, wifi, device_settings, get_parameters_handler):
+    def __init__(self, wifi, **kwargs):
 
-        super().__init__()
+        super().__init__(**kwargs)
 
         self.wifi = wifi
-        self.config = device_settings
-        self.get_parameters_handler = get_parameters_handler
 
         self.auth = BasicAuth(
-                device_settings.get("WEB_SERVER_USERNAME"),
-                device_settings.get("WEB_SERVER_PASSWORD")
-            )
+            self.settings.get("WEB_SERVER_USERNAME"),
+            self.settings.get("WEB_SERVER_PASSWORD")
+        )
         self.client = web.App(
             host='0.0.0.0',
             port=80,
             auth=self.auth
         )
+
         self.task = None
         self.health = Health(self.wifi)
 
@@ -63,6 +62,11 @@ class HTTPService(Service):
     def health_handler(self):
 
         return self.health.report()
+
+    def get_parameters_handler(self, name=None, default=None):
+        if name:
+            return self.params.get(name, default)
+        return self.params.all()
 
     async def step(self):
 
