@@ -21,10 +21,15 @@ class WiFiService(Service):
     FAIL_HARD = 10
     FAIL_RESET = 30
 
-    def __init__(self, client: WifiManager, **kwargs):
+    def __init__(self, **kwargs):
 
         super().__init__(**kwargs)
-        self.client = client
+        self.client = WifiManager(
+            self.sta_settings_handler,
+            ssid=self.settings.get("AP_SSID"),
+            password=self.settings.get("AP_PASSWORD"),
+            debug=self.debug
+        )
         self.gateway = None
         self.ip = None
         self._last_ping = None
@@ -38,6 +43,11 @@ class WiFiService(Service):
 
         # Интервал времени между попытками переподключения к сети.
         self._reconnect = self.WLAN_RECONNECT
+
+    def sta_settings_handler(self):
+        if self.settings.get("STA_SSID"):
+            return {self.settings.get("STA_SSID"): self.settings.get("STA_PASSWORD")}
+        return {}
 
     async def initialize(self):
 

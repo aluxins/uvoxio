@@ -120,8 +120,8 @@ class APPService(Service):
             return False
         else:
             # Нужно сохранить данные нового соединения.
-            self.config.set("STA_SSID", ssid)
-            self.config.set("STA_PASSWORD", password)
+            self.settings.set("STA_SSID", ssid)
+            self.settings.set("STA_PASSWORD", password)
             return True
 
     async def step(self):
