@@ -31,7 +31,7 @@ class HTTPService(Service):
         )
 
         self.task = None
-        self.health = Health(self.wifi)
+        self.health = Health()
 
     async def initialize(self):
 
@@ -61,7 +61,9 @@ class HTTPService(Service):
 
     def health_handler(self):
 
-        return self.health.report()
+        return self.health.report(
+            rssi=self.params.get("WiFi rssi")
+        )
 
     def get_parameters_handler(self, name=None, default=None):
         if name:

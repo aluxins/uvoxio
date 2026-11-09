@@ -66,6 +66,7 @@ class APPService(Service):
         self.params.set('Platform', platform)
         self.params.set("Chip Frequency", f"{freq() // 1_000_000}MHz")
         self.params.set("WiFi connected", False)
+        self.params.set("WiFi rssi", 0)
         self.params.set("Radar version", "")
         self.params.set("Radar serial", "")
         self.params.set("Radar distance", 0)
@@ -190,6 +191,9 @@ class APPService(Service):
                 print("WIFI CONNECTED", data)
                 # print("Current time", localtime())
                 # print("Current time", SyncTime.local_time(5 * 3600))
+
+            if event_id == self.bus.EVT_WIFI_RSSI:
+                self.params.set("WiFi rssi", data)
 
             if event_id == self.bus.EVT_IP:
                 self.params.set('IP-address', data)

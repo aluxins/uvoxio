@@ -6,8 +6,7 @@ from machine import unique_id
 
 class Health:
 
-    def __init__(self, wifi, version=None, debug=False):
-        self.wifi = wifi
+    def __init__(self, version=None, debug=False):
         self.debug = debug
 
         self._start_time = time.ticks_ms()
@@ -37,7 +36,7 @@ class Health:
         s = sec % 60
         return "%dd %02d:%02d:%02d" % (d, h, m, s)
 
-    def report(self):
+    def report(self, rssi=0):
 
         # RAM
         free = gc.mem_free()
@@ -52,14 +51,6 @@ class Health:
 
         # Uptime
         uptime = time.ticks_diff(time.ticks_ms(), self._start_time) // 1000
-
-        # WiFi
-        rssi = None
-        if self.wifi.is_connected():
-            try:
-                rssi = self.wifi.wlan_sta.status("rssi")
-            except Exception as e:
-                if self.debug: print(e)
 
         self._report["uptime"] = uptime
         self._report["ram_total"] = total

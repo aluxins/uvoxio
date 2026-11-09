@@ -20,3 +20,4 @@ class EventBuffer(EventQueue):
     EVT_MQTT_PUBLISH_PID = 16
     EVT_MQTT_PUBLISH_STATUS = 17
     EVT_SECURITY_PASSWORD = 18
+    EVT_WIFI_RSSI = 19

@@ -207,6 +207,10 @@ class WifiManager:
 
         return self.state == WifiState.CONNECTED and self.wlan_ap.active()
 
+    def status(self, param=None):
+        return self.wlan_sta.status(param) if param is not None \
+            else self.wlan_sta.status()
+
 
 class WifiState:
 

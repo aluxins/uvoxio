@@ -21,9 +21,9 @@ class WiFiService(Service):
     FAIL_HARD = 10
     FAIL_RESET = 30
 
-    def __init__(self, client: WifiManager):
+    def __init__(self, client: WifiManager, **kwargs):
 
-        super().__init__()
+        super().__init__(**kwargs)
         self.client = client
         self.gateway = None
         self.ip = None
@@ -77,6 +77,8 @@ class WiFiService(Service):
             self.bus.push(self.bus.EVT_IP, self.ip)
 
         self.bus.push(self.bus.EVT_WIFI_CONNECT, self.ready())
+
+        self.bus.push(self.bus.EVT_WIFI_RSSI, self.client.status("rssi"))
 
         print("PING", await self.ping(), "| LOSS", self._loss_started, "| FAIL", self._fail)
 
