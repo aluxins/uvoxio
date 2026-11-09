@@ -6,7 +6,15 @@ from lib.basic_auth import BasicAuth
 CONFIG = {
 
     "SecureConfig": {
-        "device_settings": {
+        "prefix": "cfg",
+        "path": "flash/config",
+        "salt": b'K7S$ha9Ne',  # product salt
+
+        # ---------------------------------------------------
+        # Изменяемые и хранимые настройки на flash.
+        # ---------------------------------------------------
+
+        "settings": {
             "AP_SSID": "Guardix_" + str(randrange(999)) + device_id()[-4:],
             "AP_PASSWORD": "12345678",
             "STA_SSID": "",
@@ -15,11 +23,11 @@ CONFIG = {
             "WEB_SERVER_PASSWORD": hash_sha256("password"),
             "KEYS": []
         },
-
-        "prefix": "cfg",
-        "path": "flash/config",
-        "salt": b'K7S$ha9Ne' # product salt
     },
+
+    # ---------------------------------------------------
+    # Неизменяемые настройки сервисов.
+    # ---------------------------------------------------
 
     "HTTPService": {
         "web_server": {
@@ -27,7 +35,6 @@ CONFIG = {
             "port": 80,
             "auth": BasicAuth
         },
-
     },
 
     "MQTTService": {
@@ -37,9 +44,9 @@ CONFIG = {
         "user": "user",
         "password": "password",
         "socket_timeout": 2,
-        #"message_timeout": 120,
-        #"keepalive": 45,
-        #"queue_file": "queue_mqtt.json",
+        # "message_timeout": 120,
+        # "keepalive": 45,
+        # "queue_file": "queue_mqtt.json",
         "queue_normal_limit": 20,
         "queue_priority_limit": 10,
         "normal_spill_batch": 10,
@@ -62,6 +69,5 @@ CONFIG = {
 
         "inverse": False
     },
-
 
 }

@@ -61,7 +61,7 @@ class SecureConfig(BaseSettings):
             debug:
         """
 
-        self.default = config.get("device_settings", {})
+        self.default = config.get("settings", {})
         self.prefix = config.get("prefix", "")
         self.path = config.get("path", "")
         self.password = self.password(config.get("salt", ""))
