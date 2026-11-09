@@ -20,8 +20,8 @@ class Routes:
         ".webp": "image/webp",
     }
 
-    def __init__(self, app, config, bus, health_handler, get_params_handler, debug=False):
-        self._app = app
+    def __init__(self, client, config, bus, health_handler, get_params_handler, debug=False):
+        self._client = client
         self._config = config
         self._bus = bus
         self._health = health_handler
@@ -107,7 +107,7 @@ class Routes:
         web_page = self.__web_page
 
         # Начальная страница.
-        @self._app.route('/', auth=True)
+        @self._client.route('/', auth=True)
         async def handler(r, w):
             self._board_data_set()
             await web_page(r, w, data=self._board_data)
@@ -115,13 +115,13 @@ class Routes:
             await w.drain()
 
         # Изменение дистанции сенсора.
-        @self._app.route('/sensor', auth=True)
+        @self._client.route('/sensor', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='sensor.html', data={'sensor_value': self._get_params('Radar distance')})
             await w.drain()
 
         # Сохранение значения дистанции сенсора.
-        @self._app.route('/sensor', methods=['POST'], auth=True)
+        @self._client.route('/sensor', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
             form = web.parse_qs(body.decode())
@@ -132,14 +132,14 @@ class Routes:
             await w.drain()
 
         # Сканирование сетей WiFi.
-        @self._app.route('/wifi', auth=True)
+        @self._client.route('/wifi', auth=True)
         async def handler(r, w):
             ssids = self._get_params("WiFi scan")
             await web_page(r, w, path='wifi.html', data={'ssids': await ssids()})
             await w.drain()
 
         # Сохранение сети WiFi.
-        @self._app.route('/wifi', methods=['POST'], auth=True)
+        @self._client.route('/wifi', methods=['POST'], auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='wifi_update.html')
             body = await r.read(1024)
@@ -152,13 +152,13 @@ class Routes:
             await w.drain()
 
         # Доступ (ключи).
-        @self._app.route('/keys', auth=True)
+        @self._client.route('/keys', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='keys.html', data={'keys': self._config.get("KEYS")})
             await w.drain()
 
         # Сохранение ключа.
-        @self._app.route('/keys', methods=['POST'], auth=True)
+        @self._client.route('/keys', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
             form = web.parse_qs(body.decode())
@@ -169,7 +169,7 @@ class Routes:
             await w.drain()
 
         # Удаление ключа.
-        @self._app.route('/key_remove', methods=['POST'], auth=True)
+        @self._client.route('/key_remove', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
             form = web.parse_qs(body.decode())
@@ -179,13 +179,13 @@ class Routes:
             await w.drain()
 
         # Безопасность.
-        @self._app.route('/security', auth=True)
+        @self._client.route('/security', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='security.html')
             await w.drain()
 
         # Сохранение нового пароля.
-        @self._app.route('/security', methods=['POST'], auth=True)
+        @self._client.route('/security', methods=['POST'], auth=True)
         async def handler(r, w):
             validate_error = 'ok'
             new = None
@@ -208,57 +208,57 @@ class Routes:
             await w.drain()
 
         # Styles.
-        @self._app.route('/styles.css', auth=True)
+        @self._client.route('/styles.css', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='styles.css')
             await w.drain()
 
         # Script JS.
-        @self._app.route('/script.js', auth=True)
+        @self._client.route('/script.js', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='script.js')
             await w.drain()
 
         # Sprite svg.
-        @self._app.route('/sprite.svg', auth=True)
+        @self._client.route('/sprite.svg', auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='sprite.svg')
             await w.drain()
 
         # Logo image.
-        @self._app.route('/logo.webp')
+        @self._client.route('/logo.webp')
         async def handler(r, w):
             await web_page(r, w, events=False, path='logo.webp')
             await w.drain()
 
         # Favicon.
-        @self._app.route('/favicon.ico')
+        @self._client.route('/favicon.ico')
         async def handler(r, w):
             await web_page(r, w, events=False, path='favicon.ico')
             await w.drain()
 
         # Обработчик EventSource.
-        @self._app.route('/events', auth=True)
+        @self._client.route('/events', auth=True)
         async def events_handler(r, w):
 
             #
             # Закрываем старое SSE соединение.
             #
-            if self._app._sse is not None:
+            if self._client._sse is not None:
 
                 try:
-                    await self._app._sse.close()
+                    await self._client._sse.close()
                 except:
                     pass
 
-                self._app._sse = None
+                self._client._sse = None
 
             #
             # Создаем новое SSE.
             #
             sse = await web.EventSource.upgrade(r, w)
 
-            self._app._sse = sse
+            self._client._sse = sse
 
             #
             # Периоды обновления.
@@ -284,7 +284,7 @@ class Routes:
                     # Если уже существует новое SSE,
                     # завершаем текущую корутину.
                     #
-                    if self._app._sse is not sse:
+                    if self._client._sse is not sse:
                         break
 
                     now = time.ticks_ms()
@@ -328,8 +328,8 @@ class Routes:
 
             finally:
 
-                if self._app._sse is sse:
-                    self._app._sse = None
+                if self._client._sse is sse:
+                    self._client._sse = None
 
                 await sse.close()
 
