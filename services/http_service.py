@@ -3,7 +3,6 @@ from core.service import Service
 from web.routes import Routes
 import uasyncio as asyncio
 import lib.aioweb as web
-from lib.basic_auth import BasicAuth
 
 
 class HTTPService(Service):
@@ -14,18 +13,23 @@ class HTTPService(Service):
         "WiFiService",
     )
 
-    def __init__(self, wifi, **kwargs):
+    def __init__(self, **kwargs):
 
         super().__init__(**kwargs)
 
-        self.auth = BasicAuth(
+        web_settings = self.config.get("web_server")
+
+        auth = web_settings.get("auth", None)
+
+        self.auth = auth(
             self.settings.get("WEB_SERVER_USERNAME"),
             self.settings.get("WEB_SERVER_PASSWORD")
-        )
+        ) if auth else None
+
         self.client = web.App(
-            host='0.0.0.0',
-            port=80,
-            auth=self.auth
+            host=web_settings.get("host", "0.0.0.0"),
+            port=web_settings.get("port", 80),
+            auth=self.auth,
         )
 
         self.task = None

@@ -1,6 +1,8 @@
 from core.helpers import device_id, hash_sha256
 from random import randrange
 
+from lib.basic_auth import BasicAuth
+
 CONFIG = {
 
     "SecureConfig": {
@@ -17,6 +19,15 @@ CONFIG = {
         "prefix": "cfg",
         "path": "flash/config",
         "salt": b'K7S$ha9Ne' # product salt
+    },
+
+    "HTTPService": {
+        "web_server": {
+            "host": '0.0.0.0',
+            "port": 80,
+            "auth": BasicAuth
+        },
+
     },
 
     "MQTTService": {
