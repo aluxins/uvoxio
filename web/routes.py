@@ -20,13 +20,12 @@ class Routes:
         ".webp": "image/webp",
     }
 
-    def __init__(self, app, config, bus, wifi_scan_handler, health_handler, get_parameters_handler, debug=False):
+    def __init__(self, app, config, bus, health_handler, get_params_handler, debug=False):
         self._app = app
         self._config = config
         self._bus = bus
-        self._wifi_scan = wifi_scan_handler
         self._health = health_handler
-        self._get_parameters = get_parameters_handler
+        self._get_params = get_params_handler
         self._debug = debug
 
         self._board_data = {"info": {k: None for k in ["IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version"]}}
@@ -91,12 +90,13 @@ class Routes:
                     if not chunk:
                         break
                     w.write(chunk)
-
                     chunk = None
-                    gc.collect()
+
                     await asyncio.sleep_ms(1)
 
+                gc.collect()
                 f.close()
+
         except OSError:
             w.write(b'File not found: ' + path)
 
@@ -117,7 +117,7 @@ class Routes:
         # Изменение дистанции сенсора.
         @self._app.route('/sensor', auth=True)
         async def handler(r, w):
-            await web_page(r, w, path='sensor.html', data={'sensor_value': self._get_parameters('Radar distance')})
+            await web_page(r, w, path='sensor.html', data={'sensor_value': self._get_params('Radar distance')})
             await w.drain()
 
         # Сохранение значения дистанции сенсора.
@@ -134,9 +134,8 @@ class Routes:
         # Сканирование сетей WiFi.
         @self._app.route('/wifi', auth=True)
         async def handler(r, w):
-            #ssids = sorted(ssid.decode('utf-8') for ssid, *_ in self._wifi.wlan_sta.scan()) if self._auth_basic(r) else []
-            ssids = await self._wifi_scan()
-            await web_page(r, w, path='wifi.html', data={'ssids': ssids})
+            ssids = self._get_params("WiFi scan")
+            await web_page(r, w, path='wifi.html', data={'ssids': await ssids()})
             await w.drain()
 
         # Сохранение сети WiFi.
@@ -148,7 +147,8 @@ class Routes:
             ssid = form.get('ssid')
             password = form.get('password')
             if ssid and password:
-                await self._wifi_scan(ssid, password)
+                connect = self._get_params("WiFi connect")
+                await connect(ssid, password)
             await w.drain()
 
         # Доступ (ключи).
@@ -264,11 +264,11 @@ class Routes:
             # Периоды обновления.
             #
             status_period = (
-                    self._get_parameters("SSE status") * 1000
+                    self._get_params("SSE status") * 1000
             )
 
             profiler_period = (
-                    self._get_parameters("SSE profiler") * 1000
+                    self._get_params("SSE profiler") * 1000
             )
 
             last_status = time.ticks_ms()
@@ -310,7 +310,7 @@ class Routes:
                     if time.ticks_diff(now, last_profiler) >= profiler_period:
                         await sse.send(
                             json.dumps(
-                                self._get_parameters(
+                                self._get_params(
                                     "Profiler report"
                                 )
                             ),
@@ -336,7 +336,7 @@ class Routes:
     def _events_list_fill(self):
         try:
             health = self._health()
-            params = self._get_parameters()
+            params = self._get_params()
 
             for key in self._events_list:
 
@@ -363,7 +363,7 @@ class Routes:
 
         health = self._health()
         for key in self._board_data["info"]:
-            self._board_data["info"][key] = self._get_parameters(key)
+            self._board_data["info"][key] = self._get_params(key)
 
         self._board_data["info"]["Device ID"] = health.get("device_id")
 

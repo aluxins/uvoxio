@@ -192,3 +192,11 @@ class WiFiService(Service):
 
     def ping_update(self):
         self._last_ping = ticks_ms()
+
+    async def scan(self):
+
+        return self.client.scan()
+
+    async def connect(self, ssid=None, password=None):
+
+        return await self.client.connect(ssid, password)

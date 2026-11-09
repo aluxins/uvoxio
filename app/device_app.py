@@ -67,6 +67,8 @@ class APPService(Service):
         self.params.set("Chip Frequency", f"{freq() // 1_000_000}MHz")
         self.params.set("WiFi connected", False)
         self.params.set("WiFi rssi", 0)
+        self.params.set("WiFi scan", self.wifi_scan_handler)
+        self.params.set("WiFi connect", self.wifi_connect_handler)
         self.params.set("Radar version", "")
         self.params.set("Radar serial", "")
         self.params.set("Radar distance", 0)
@@ -105,6 +107,22 @@ class APPService(Service):
         sync_time = None
         self.blinky = self.service("BlinkyService")
         self.parameter_init()
+
+    async def wifi_scan_handler(self, ssid=None, password=None):
+
+        return sorted(ssid.decode('utf-8') for ssid, *_ in await self.service("WiFiService").scan())
+
+    async def wifi_connect_handler(self, ssid, password=None):
+
+        # Если новое соединение не успешно, подключаемся к старому соединению.
+        if not await self.service("WiFiService").connect(ssid, password):
+            await self.service("WiFiService").connect()
+            return False
+        else:
+            # Нужно сохранить данные нового соединения.
+            self.config.set("STA_SSID", ssid)
+            self.config.set("STA_PASSWORD", password)
+            return True
 
     async def step(self):
 
