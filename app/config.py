@@ -70,4 +70,9 @@ CONFIG = {
         "inverse": False
     },
 
+    "RadarService": {
+        "size_buff": 10,
+        "agc": False,
+    }
+
 }
