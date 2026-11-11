@@ -20,10 +20,9 @@ class LD2402:
     
     def __init__(self, uart: UART):
         self.uart = uart
-        self.buffer = b''
         self.data = {"distance" : 0}
         self._stream_status = False
-        self.rx_buffer = bytearray()
+        self.rx_buffer = bytearray(256)
         self.version = None
         self.serial = None
         self.distance = None
@@ -164,19 +163,17 @@ class LD2402:
     # -------------------------
     async def read(self, interval_ms=100):
 
-        buf = bytearray(256)
-
         while True:
 
             if not self._stream_status:
                 await asyncio.sleep_ms(50)
                 continue
 
-            n = self.uart.readinto(buf)
+            n = self.uart.readinto(self.rx_buffer)
 
             if n:
                 try:
-                    line = buf[:n].decode().strip()
+                    line = self.rx_buffer[:n].decode().strip()
                     data = self._parse_data(line)
                     if data:
                         return data
@@ -205,7 +202,7 @@ class LD2402:
 
     async def init_params(self, agc=False):
 
-        self.set_stream_status(False)
+        await self.reset()
 
         await asyncio.sleep_ms(500)
 
@@ -222,8 +219,23 @@ class LD2402:
 
         await self.exit_config()
 
+        await self.reset()
+
     async def _get_params(self):
 
         self.version = await self.get_version()
         self.serial = await self.get_serial()
         self.distance = await self.read_param(self.PARAM_MAX_DISTANCE)
+
+    async def clear_rx_buffer(self):
+        """
+        Очистка накопленного буфера uart.
+        """
+
+        while self.uart.any():
+            self.uart.readinto(self.rx_buffer)
+
+    async def reset(self):
+
+        self.set_stream_status(False)
+        await self.clear_rx_buffer()
