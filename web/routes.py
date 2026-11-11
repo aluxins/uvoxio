@@ -350,6 +350,9 @@ class Routes:
 
                 if value is not None:
                     self._events_list[key] = value
+                    continue
+
+                self._events_list[key] = None
 
         except Exception as error:
             if self._debug: print(f"Ошибка events: {error}")
