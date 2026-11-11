@@ -42,7 +42,7 @@ class HTTPService(Service):
             self.task = asyncio.create_task(self.client.serve())
 
         # Routes init.
-        routes = Routes(self.client, self.config, self.bus, self.health_handler,
+        routes = Routes(self.client, self.settings, self.bus, self.health_handler,
                         self.get_params_handler, self.debug)
         await routes.setup()
 

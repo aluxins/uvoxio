@@ -20,9 +20,9 @@ class Routes:
         ".webp": "image/webp",
     }
 
-    def __init__(self, client, config, bus, health_handler, get_params_handler, debug=False):
+    def __init__(self, client, settings, bus, health_handler, get_params_handler, debug=False):
         self._client = client
-        self._config = config
+        self._settings = settings
         self._bus = bus
         self._health = health_handler
         self._get_params = get_params_handler
@@ -154,7 +154,7 @@ class Routes:
         # Доступ (ключи).
         @self._client.route('/keys', auth=True)
         async def handler(r, w):
-            await web_page(r, w, path='keys.html', data={'keys': self._config.get("KEYS")})
+            await web_page(r, w, path='keys.html', data={'keys': self._settings.get("KEYS") if not None else "null"})
             await w.drain()
 
         # Сохранение ключа.
@@ -164,7 +164,7 @@ class Routes:
             form = web.parse_qs(body.decode())
             key = form.get('key')
             if key:
-                self._config.set("KEYS", key)
+                self._settings.set("KEYS", key)
             await web_page(r, w, events=False, path='keys_update.html')
             await w.drain()
 
@@ -174,7 +174,7 @@ class Routes:
             body = await r.read(1024)
             form = web.parse_qs(body.decode())
             key = form.get('key')
-            self._config.delete_item("KEYS", key)
+            self._settings.delete_item("KEYS", key)
             await web_page(r, w, events=False, path='keys_update.html')
             await w.drain()
 
@@ -198,12 +198,12 @@ class Routes:
 
             if new != confirm or len(form.get('new')) < 8:
                 validate_error = 'invalid-new'
-            if self._config.get("WEB_SERVER_PASSWORD") != old:
+            if self._settings.get("WEB_SERVER_PASSWORD") != old:
                 validate_error = 'invalid-old'
             # Страница формируется перед изменением пароля для отображения сообщения об успехе.
             await web_page(r, w, path='security.html', data={'validate': [validate_error]})
             if new and validate_error == 'ok':
-                self._config.set("WEB_SERVER_PASSWORD", new)
+                self._settings.set("WEB_SERVER_PASSWORD", new)
                 self._bus.push(self._bus.EVT_SECURITY_PASSWORD, new)
             await w.drain()
 
