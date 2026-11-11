@@ -23,7 +23,7 @@ const statusConfig = {
             return `${d ? d + 'd ' : ''}${h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's'}`;
         }
     },
-    card: {
+    card_uid: {
         title: "CARD",
         format: v => v !== null ? "🟢" : "⚪"
     },
@@ -64,7 +64,7 @@ eventSource.addEventListener("status", (event) => {
             }
         }
 
-        if (key === "card") {
+        if (key === "card_uid") {
             handler_card(data[key]);
         }
     }

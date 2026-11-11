@@ -29,7 +29,7 @@ class Routes:
         self._debug = debug
 
         self._board_data = {"info": {k: None for k in ["IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version"]}}
-        self._events_list = {k: None for k in ["card", "distance", "wifi_rssi", "uptime", "ram_percent"]}
+        self._events_list = {k: None for k in ["card_uid", "distance", "wifi_rssi", "uptime", "ram_percent"]}
 
         # Активное SSE-соединения.
         self._sse_client = None
