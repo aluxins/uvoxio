@@ -12,20 +12,13 @@ class RadarService(Service):
     # инициализация радара в случае неуспешной предыдущей попытки.
     REINIT = 1000
 
-    def __init__(self, radar, size_buff=10, agc=False):
-        """
+    def __init__(self, radar, **kwargs):
 
-        Args:
-            radar:
-            size_buff:
-                int: Размер буфера значений дистанции для получения среднего значения.
-            agc:
-        """
-        super().__init__()
+        super().__init__(**kwargs)
 
         self.radar = radar
-        self.size_buff = size_buff
-        self.agc = agc
+        self.size_buff = self.config.get("size_buff") # Размер буфера значений дистанции для получения среднего значения.
+        self.agc = self.config.get("agc") # Automatic gain control.
 
         self.failed = 0
 
@@ -63,6 +56,8 @@ class RadarService(Service):
                 await self.initialize()
 
             self.failed += self.SLEEP
+
+            return
 
         # Получение и обработка данных от радара.
         data = await self.radar.read()

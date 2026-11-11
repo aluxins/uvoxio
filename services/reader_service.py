@@ -5,9 +5,9 @@ class ReaderService(Service):
 
     SLEEP = 50
 
-    def __init__(self, reader):
+    def __init__(self, reader, **kwargs):
 
-        super().__init__()
+        super().__init__(**kwargs)
         self.reader = reader
 
     async def initialize(self):
