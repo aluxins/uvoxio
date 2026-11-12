@@ -83,6 +83,7 @@ class Profiler:
         # не создавал каждый раз новый большой словарь.
         #
         self._report = {
+            "timestamp": time.time(),
             "ram_free": 0,
             "ram_alloc": 0,
             "ram_min": 0,
@@ -367,6 +368,8 @@ class Profiler:
                 Максимальное абсолютное изменение памяти
                 за один вызов.
         """
+
+        self._report["timestamp"] = time.time()
 
         #
         # RAM
