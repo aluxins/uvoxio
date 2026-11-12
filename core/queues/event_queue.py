@@ -27,11 +27,14 @@ class EventQueue(FIFOQueue):
 
     Examples:
 
-        EVT_WIFI_CONNECT = 1
+        bus = EventQueue(
+            events={
+                "EVT_WIFI_CONNECT": 1,
+                "EVT_MQTT_CONNECT": 2,
+            }
+        )
 
-        bus = EventQueue()
-
-        bus.push(EVT_WIFI_CONNECTED, True)
+        bus.push(bus.EVT_WIFI_CONNECTED, True)
 
         event = Event()
 
@@ -40,15 +43,17 @@ class EventQueue(FIFOQueue):
             id = event.id
             data = event.data
 
-            if id == EVT_WIFI_CONNECT:
+            if id == bus.EVT_WIFI_CONNECT:
                 print(val)
     """
 
-    def __init__(self, capacity=10):
+    def __init__(self, events=None, capacity=10):
         """
         Создать очередь событий.
 
         Args:
+            events (dict):
+                Словарь имен событий.
             capacity (int):
                 Максимальное количество событий.
         """
@@ -56,6 +61,8 @@ class EventQueue(FIFOQueue):
 
         self._types = [0] * capacity
         self._data = [None] * capacity
+
+        self._fill(events)
 
     def clear(self):
         """
@@ -122,3 +129,24 @@ class EventQueue(FIFOQueue):
         self._size -= 1
 
         return True
+
+    def _fill(self, events: dict = None):
+
+        if not events:
+            return
+
+        used_ids = set()
+
+        for event, event_id in events.items():
+
+            if not isinstance(event_id, int) or event_id < 0:
+                raise ValueError("Event ID must be a non-negative integer")
+
+            if event_id in used_ids:
+                raise ValueError("Duplicate event ID: %s" % event_id)
+
+            if not event.startswith("EVT_"):
+                raise ValueError("Invalid event name: %s" % event)
+
+            setattr(self, event, event_id)
+            used_ids.add(event_id)

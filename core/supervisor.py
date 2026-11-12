@@ -5,6 +5,7 @@ import machine
 from core.base_settings import BaseSettings
 from core.parameter_buffer import ParameterBuffer
 from core.profiler import Profiler
+from core.queues.event_queue import EventQueue
 from core.service import Service
 from app.config import CONFIG
 
@@ -50,7 +51,6 @@ class Supervisor:
 
     def __init__(
         self,
-        bus,
         settings: BaseSettings,
         params: ParameterBuffer,
         timeout=5000,
@@ -58,7 +58,7 @@ class Supervisor:
         auto_threshold = False
     ):
 
-        self._bus = bus
+        self._bus = EventQueue(CONFIG.get("bus", {}))
         self._settings = settings
         self._params = params
         self._auto_threshold = auto_threshold
@@ -156,8 +156,6 @@ class Supervisor:
 
         while True:
 
-            counter += 1
-
             #
             # Проверка свободной RAM.
             #
@@ -188,25 +186,19 @@ class Supervisor:
             #
             # Формирование отчета Profiler каждые N циклов.
             #
-            if counter >= 5:
+            if self.debug:
+                if counter >= 4:
 
-                counter = 0
-
-                report = (
-                    self._profiler.report()
-                )
-
-                self._bus.push(
-                    self._bus.EVT_PROFILER_REPORT,
-                    report
-                )
-
-                if self.debug:
                     print(
                         "Tasks:", [f'{k}: ' + str(not self.services[k]["task"].done()) for k in self.services],
-                        "\r\nProfiler", report,
+                        "\r\nProfiler", self._profiler.report(),
                         "\r\nRAM", self._profiler.get_samples()
                     )
+
+                    counter = 0
+
+                else:
+                    counter += 1
 
             #
             # Запуск задач.

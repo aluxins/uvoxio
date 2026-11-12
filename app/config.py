@@ -80,6 +80,32 @@ CONFIG = {
     "RadarService": {
         "size_buff": 10,
         "agc": False,
+    },
+
+    # ---------------------------------------------------
+    # События шины сообщений.
+    # ---------------------------------------------------
+
+    "bus": {
+        "EVT_PROFILER_REPORT":      0,
+        "EVT_CARD_IN":              1,
+        "EVT_CARD_OUT":             2,
+        "EVT_WIFI_CONNECT":         3,
+        "EVT_IP":                   4,
+        "EVT_RUNTIME_DISTANCE":     5,
+        "EVT_RADAR_VERSION":        6,
+        "EVT_RADAR_SERIAL":         7,
+        "EVT_RADAR_DISTANCE":       8,
+        "EVT_SET_RADAR_DISTANCE":   9,
+        "EVT_MQTT_CONNECTED":       10,
+        "EVT_MQTT_DISCONNECTED":    11,
+        "EVT_MQTT_IN":              12,
+        "EVT_MQTT_PING":            13,
+        "EVT_MQTT_PUBLISH":         14,
+        "EVT_MQTT_PUBLISH_PID":     15,
+        "EVT_MQTT_PUBLISH_STATUS":  16,
+        "EVT_SECURITY_PASSWORD":    17,
+        "EVT_WIFI_RSSI":            18
     }
 
 }
