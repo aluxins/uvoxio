@@ -37,12 +37,9 @@ class APPService(Service):
 
     COORDINATOR = True
 
-    CHECK = 60
-
-    def __init__(self, version, **kwargs):
+    def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.blinky = None
-        self.version = version
 
         self.message = MQTTMessage()
 
@@ -62,7 +59,7 @@ class APPService(Service):
     def parameter_init(self):
         """Инициализация параметров времени выполнения."""
         self.params.set('IP-address', "")
-        self.params.set('Version', self.version)
+        self.params.set('Version', self.config.get("version"))
         self.params.set('Platform', platform)
         self.params.set("Chip Frequency", f"{freq() // 1_000_000}MHz")
         self.params.set("WiFi connected", False)
@@ -77,8 +74,8 @@ class APPService(Service):
         self.params.set("card_time", 0)
         self.params.set("card_hold", 0)
         self.params.set("Profiler report", None)
-        self.params.set("SSE status", 30)
-        self.params.set("SSE profiler", 180)
+        self.params.set("SSE status", self.config.get("sse_status"))
+        self.params.set("SSE profiler", self.config.get("sse_profiler"))
         self.params.set("serve", None)
         self.params.set("alarm", False)
         self.params.set("alarm_time", 0)
@@ -90,7 +87,7 @@ class APPService(Service):
         self.mqtt_msg["priority"] = priority
         return self.mqtt_msg
 
-    async def initialize_check(self):
+    async def check_initialize(self):
         """Проверка инициализации при запуске."""
         if self.debug: print('Init check: start.')
         for k in ['Radar distance', 'distance']:
@@ -126,9 +123,9 @@ class APPService(Service):
 
     async def step(self):
 
-        if not self.check and self.uptime >= self.CHECK:
+        if not self.check and self.uptime >= self.config.get("check"):
 
-            self.check = await self.initialize_check()
+            self.check = await self.check_initialize()
 
         # Для сброса прочитанной карты.
         if self.params.get("card_time") and time() - self.params.get("card_time") >= 2:
@@ -266,6 +263,8 @@ class APPService(Service):
             await self.service("MQTTService").push(self.message)
 
             self._test = 0
+
+            self.params.set("Profiler report", self.profiler.report())
 
 
         self._test += self.SLEEP
