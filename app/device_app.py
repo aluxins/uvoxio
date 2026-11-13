@@ -1,7 +1,6 @@
 from time import time, mktime, localtime
 from machine import freq, reset, Timer
 from sys import platform
-#from lib.sync_time import SyncTime
 from core.queues.event import Event
 from core.queues.mqtt_message import MQTTMessage
 from core.service import Service
@@ -58,27 +57,37 @@ class APPService(Service):
 
     def parameter_init(self):
         """Инициализация параметров времени выполнения."""
-        self.params.set('IP-address', "")
-        self.params.set('Version', self.config.get("version"))
-        self.params.set('Platform', platform)
-        self.params.set("Chip Frequency", f"{freq() // 1_000_000}MHz")
-        self.params.set("WiFi connected", False)
-        self.params.set("WiFi rssi", 0)
-        self.params.set("WiFi scan", self.wifi_scan_handler)
-        self.params.set("WiFi connect", self.wifi_connect_handler)
-        self.params.set("Radar version", "")
-        self.params.set("Radar serial", "")
-        self.params.set("Radar distance", 0)
-        self.params.set("distance", 0)
-        self.params.set("card_uid", None)
-        self.params.set("card_time", 0)
-        self.params.set("card_hold", 0)
-        self.params.set("Profiler report", None)
-        self.params.set("SSE status", self.config.get("sse_status"))
-        self.params.set("SSE profiler", self.config.get("sse_profiler"))
-        self.params.set("serve", None)
-        self.params.set("alarm", False)
-        self.params.set("alarm_time", 0)
+
+        parameters = {
+            'IP-address': "",
+            'Version': self.config.get("version"),
+            'Platform': platform,
+            "Chip Frequency": f"{freq() // 1_000_000}MHz",
+            "WiFi connected": False,
+            "WiFi rssi": 0,
+            "WiFi scan": self.wifi_scan_handler,
+            "WiFi connect": self.wifi_connect_handler,
+            "Radar version": "",
+            "Radar serial": "",
+            "Radar distance": 0,
+            "distance": 0,
+            "card_uid": None,
+            "card_time": 0,
+            "card_hold": 0,
+            "Profiler report": None,
+            "SSE status": self.config.get("sse_status"),
+            "SSE profiler": self.config.get("sse_profiler"),
+            "serve": None,
+            "alarm": False,
+            "alarm_time": 0
+        }
+
+        self._parameters_set(parameters)
+
+    def _parameters_set(self, parameters: dict):
+        for key, value in parameters.items():
+            if not self.params.exists(key):
+                self.params.set(key, value)
 
     def create_mqtt_msg(self, uid, alarm, priority):
         self.mqtt_msg["uid"] = uid
@@ -101,7 +110,7 @@ class APPService(Service):
         return True
 
     async def initialize(self):
-        sync_time = None
+
         self.blinky = self.service("BlinkyService")
         self.parameter_init()
 

@@ -20,3 +20,6 @@ class ParameterBuffer:
 
     def all(self):
         return self._data
+
+    def exists(self, k):
+        return k in self._data
