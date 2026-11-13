@@ -82,6 +82,12 @@ CONFIG = {
         "agc": False,
     },
 
+    "NtpService": {
+        "host": None,
+        "ntp_delta": None,
+        "interval": 3600 * 6 # system clock synchronization interval
+    },
+
     # ---------------------------------------------------
     # События шины сообщений.
     # ---------------------------------------------------
