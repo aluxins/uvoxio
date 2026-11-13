@@ -91,3 +91,12 @@ class RadarService(Service):
                 if percentage_difference(distance_avg, self.distance_buff[current]) > 5:
                     self.distance_buff[current] = distance_avg
                     self.bus.push(self.bus.EVT_RUNTIME_DISTANCE, distance_avg)
+
+    async def set_distance(self, distance):
+
+        try:
+            return await self.radar.set_distance(distance)
+        except Exception as e:
+            if self.debug: print(f'Error setting distance: {e}')
+
+        return False

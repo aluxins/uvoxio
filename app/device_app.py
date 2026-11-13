@@ -220,9 +220,10 @@ class APPService(Service):
             # Запись дистанции обнаружения в память радара LD2402.
             if event_id == self.bus.EVT_SET_RADAR_DISTANCE:
                 try:
-                    self.params.set('Radar distance', await self.service.get("RadarService").set_distance(data))
-                except ValueError as error:
-                    print(error)
+                    if await self.service("RadarService").set_distance(data):
+                        self.params.set('Radar distance', data)
+                except Exception as e:
+                    print(e)
 
             if event_id == self.bus.EVT_RADAR_VERSION:
                 self.params.set('Radar version', data)
