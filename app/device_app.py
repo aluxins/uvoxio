@@ -3,7 +3,7 @@ from machine import freq, reset, Timer
 from sys import platform
 from core.queues.event import Event
 from core.queues.mqtt_message import MQTTMessage
-from core.service import Service
+from core.service import Service, ServiceState
 
 unix_offset = 946684800
 
@@ -201,20 +201,26 @@ class APPService(Service):
                 self.params.set("card_time", time())
 
             if event_id == self.bus.EVT_WIFI_CONNECT:
-                if data:
-                    self.blinky.enable("wifi_connect")
-                    self.blinky.disable("wifi_at_mode")
-                    # Initial time synchronization
-                    # if not sync_time.status:
-                    #    sync_time.run_sync()
-                else:
-                    self.blinky.enable("wifi_at_mode")
-                    self.blinky.disable("wifi_connect")
 
-                self.params.set("WiFi connected", data)
+                if data != self.params.get("WiFi connected"):
+
+                    self.params.set("WiFi connected", data)
+
+                    if data:
+                        self.blinky.enable("wifi_connect")
+                        self.blinky.disable("wifi_at_mode")
+
+                        if self.service("NtpService").state == ServiceState.PAUSED:
+                            self.service("NtpService").resume()
+
+                    else:
+                        self.blinky.enable("wifi_at_mode")
+                        self.blinky.disable("wifi_connect")
+
+                        if self.service("NtpService").state == ServiceState.RUNNING:
+                            self.service("NtpService").pause()
+
                 print("WIFI CONNECTED", data)
-                # print("Current time", localtime())
-                # print("Current time", SyncTime.local_time(5 * 3600))
 
             if event_id == self.bus.EVT_WIFI_RSSI:
                 self.params.set("WiFi rssi", data)

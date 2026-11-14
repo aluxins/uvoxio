@@ -32,12 +32,11 @@ class NtpService(Service):
 
     async def initialize(self):
 
-        pass
+        # Pausing is necessary to wait for a Wi‑Fi
+        # connection to become available.
+        self.pause()
 
     async def step(self):
-
-        if not self.params.get("WiFi connected"):
-            return
 
         try:
             ntptime.settime()
