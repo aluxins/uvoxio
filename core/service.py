@@ -50,6 +50,9 @@ class Service:
         self.restart_count = 0
         self.last_error = None
 
+        self._pause_event = asyncio.Event()
+        self._pause_event.set()
+
         self._info = {
             "name": self.__class__.__name__,
             "depends": self.DEPENDS,
@@ -91,13 +94,15 @@ class Service:
         self._state = ServiceState.STARTING
         self.started_at = time.time()
 
-        await self.initialize()
-
-        self._state = ServiceState.RUNNING
-
         try:
 
+            await self.initialize()
+
+            self._state = ServiceState.RUNNING
+
             while True:
+
+                await self._wait_if_paused()
 
                 await self.profiler.profile(
                     self.__class__.__name__,
@@ -137,6 +142,25 @@ class Service:
         """
 
         self._state = ServiceState.REBOOT_NEEDED
+
+    def pause(self):
+        """Запрос на приостановку сервиса."""
+
+        self._pause_event.clear()
+
+    def resume(self):
+        """Возобновление работы сервиса."""
+
+        self._pause_event.set()
+
+    async def _wait_if_paused(self):
+
+        if not self._pause_event.is_set():
+            self._state = ServiceState.PAUSED
+
+            await self._pause_event.wait()
+
+            self._state = ServiceState.RUNNING
 
     @property
     def uptime(self):
@@ -187,14 +211,16 @@ class Service:
 
 class ServiceState:
 
-    STOPPED  = 0
+    STOPPED = 0          # Сервис остановлен, ресурсы освобождены.
 
-    STARTING = 1
+    STARTING = 1         # Выполняется инициализация сервиса.
 
-    RUNNING  = 2
+    RUNNING = 2          # Сервис работает в штатном режиме.
 
-    STOPPING = 3
+    STOPPING = 3         # Выполняется остановка сервиса и освобождение ресурсов.
 
-    FAILED   = 4
+    FAILED = 4           # Сервис завершился аварийно.
 
-    REBOOT_NEEDED = 5
+    REBOOT_NEEDED = 5    # Сервис запросил перезагрузку устройства.
+
+    PAUSED = 6           # Сервис приостановлен, ресурсы сохранены.
