@@ -45,6 +45,8 @@ class MQTTAsync:
 
         mqtt = MQTTAsync(config, on_message)
 
+        mqtt.network_status(True)
+
         await mqtt.start()
     """
 
@@ -152,6 +154,8 @@ class MQTTAsync:
         self._next_ping = None
         self._next_flush_queue = None
 
+        self._network_status = False
+
         if self._debug: print("MQTTAsync init")
 
 
@@ -164,7 +168,7 @@ class MQTTAsync:
         if self._debug: print("MQTTAsync: create client")
 
         class MQTTClient(robust2.MQTTClient):
-            DEBUG = self._debug
+            DEBUG = False
 
         self.client = MQTTClient(
             client_id=self.config["client_id"],
@@ -224,23 +228,14 @@ class MQTTAsync:
 
         self.client = None
 
+    def network_status(self, status):
+
+        self._network_status = status
+
 
     # ------------------------
     # PUBLISH
     # ------------------------
-
-    """async def publish(self, topic, payload, retain=False, qos=0, priority=False):
-
-        if topic is None or payload is None:
-            return False
-
-        topic, payload = self._prepare(topic, payload)
-
-        self._message_push.set(topic, payload, retain, qos, priority)
-
-        self.queue.push(self._message_push)
-
-        return True"""
 
     async def publish(self, message: MQTTMessage):
 
@@ -407,6 +402,9 @@ class MQTTAsync:
         if self.client.is_conn_issue():
 
             self._connected = False
+
+            if not self._network_status:
+                return
 
             now = ticks_ms()
 

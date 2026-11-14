@@ -36,7 +36,7 @@ class MQTTService(Service):
             self.on_message,
             self.publish_pid,
             self.publish_status,
-            debug=False
+            debug=True
         )
 
     async def initialize(self):
@@ -58,6 +58,13 @@ class MQTTService(Service):
     async def shutdown(self):
 
         await self._mqtt.stop()
+
+    def network_status(self, status: bool):
+        """
+        Sets the network state.
+        """
+
+        self._mqtt.network_status(status)
 
     async def step(self):
 
@@ -86,6 +93,10 @@ class MQTTService(Service):
         )
 
     def publish_status(self, pid, stat):
+        """
+        Function called the status of a previously sent message.
+        """
+
         self.bus.push(
             self.bus.EVT_MQTT_PUBLISH_STATUS,
             (
@@ -95,6 +106,10 @@ class MQTTService(Service):
         )
 
     def publish_pid(self, pid):
+        """
+        Function called the value of the send message PID.
+        """
+
         self.bus.push(
             self.bus.EVT_MQTT_PUBLISH_PID, pid
         )

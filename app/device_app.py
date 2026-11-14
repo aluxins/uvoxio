@@ -206,6 +206,8 @@ class APPService(Service):
 
                     self.params.set("WiFi connected", data)
 
+                    self.service("MQTTService").network_status(data)
+
                     if data:
                         self.blinky.enable("wifi_connect")
                         self.blinky.disable("wifi_at_mode")
