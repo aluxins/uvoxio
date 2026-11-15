@@ -33,6 +33,7 @@ class Service:
             config=None,
             settings=None,
             params=None,
+            logger=None,
             debug=False
     ):
 
@@ -42,6 +43,7 @@ class Service:
         self.config = config # Неизменяемые параметры сервиса, заданные в коде
         self.settings = settings # Изменяемые настройки, хранящиеся во Flash
         self.params = params # Текущие динамические параметры устройства в RAM
+        self.logger = logger
         self.debug = debug
 
         self._state = ServiceState.STOPPED
@@ -161,6 +163,12 @@ class Service:
             await self._pause_event.wait()
 
             self._state = ServiceState.RUNNING
+
+    def logger(self, message):
+
+        if self.debug: print(message)
+
+        self.logger.append(message)
 
     @property
     def uptime(self):

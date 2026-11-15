@@ -1,8 +1,10 @@
+import time
 import uasyncio as asyncio
 import gc
 import machine
 
 from core.base_settings import BaseSettings
+from core.flash_journal.flash_journal import FlashJournal
 from core.parameter_buffer import ParameterBuffer
 from core.profiler import Profiler
 from core.queues.event_queue import EventQueue
@@ -37,6 +39,10 @@ class Supervisor:
 
     # Период основного цикла Supervisor, сек.
     SLEEP = 3
+
+    # Через какое количество итераций основного цикла
+    # Supervisor выполнять логирование Profiler.
+    LOGGING_CYCLES = 12 / SLEEP
 
     # Минимальный объем новых аллокаций до
     # автоматического запуска GC.
@@ -74,6 +80,17 @@ class Supervisor:
 
         self._profiler = Profiler()
 
+        self._logger_message = None
+
+        self._logger = FlashJournal(
+            "/flash/logs",
+            segment_count=8,
+            segment_size=4096,
+            circular=True
+        )
+        self._logger.open()
+
+
         self._reboot = False
 
         gc.threshold(self.GC_THRESHOLD)
@@ -95,6 +112,7 @@ class Supervisor:
             config=CONFIG.get(name, {}),
             settings=self._settings,
             params=self._params,
+            logger=self._logger,
             debug=self.debug
         )
 
@@ -116,7 +134,8 @@ class Supervisor:
         for dep in service.DEPENDS:
 
             if not self.services[dep]["service"].ready:
-                if self.debug: print(f"The '{service.__class__.__name__}' service is waiting for '{dep}' dependency.")
+                self.logger(f"The '{service.__class__.__name__}' service is waiting for '{dep}' dependency.")
+
                 return False
 
         return True
@@ -170,11 +189,7 @@ class Supervisor:
             #
             if free < self.MIN_RAM:
 
-                if self.debug:
-                    print(
-                        "LOW RAM <",
-                        free
-                    )
+                self.logger(f"LOW RAM < {free}")
 
                 self._profiler.collect_gc()
 
@@ -184,21 +199,17 @@ class Supervisor:
                 await asyncio.sleep_ms(0)
 
             #
-            # Формирование отчета Profiler каждые N циклов.
+            # Формирование отчета Profiler.
             #
-            if self.debug:
-                if counter >= 4:
+            if counter >= self.LOGGING_CYCLES:
 
-                    print(
-                        "Tasks:", [f'{k}: ' + str(not self.services[k]["task"].done()) for k in self.services],
-                        "\r\nProfiler", self._profiler.report(),
-                        "\r\nRAM", self._profiler.get_samples()
-                    )
+                self.logger(self.get_report())
 
-                    counter = 0
+                counter = 0
 
-                else:
-                    counter += 1
+            else:
+                counter += 1
+
 
             #
             # Запуск задач.
@@ -217,11 +228,7 @@ class Supervisor:
 
                 if item["task"] is not None and item["task"].done():
 
-                    if self.debug:
-                        print(
-                            "Restart task",
-                            name
-                        )
+                    self.logger(f"Restart task {name}")
 
                     self.restart(name)
 
@@ -235,7 +242,7 @@ class Supervisor:
             #
             if self._reboot:
 
-                if self.debug: print("Rebooting the device.")
+                self.logger("Rebooting the device.")
 
                 for name, item in self.services.items():
                     await item["service"].rebooting()
@@ -303,3 +310,23 @@ class Supervisor:
         )
 
         gc.threshold(threshold)
+
+    def get_report(self):
+
+        tasks = " ".join(
+            f"{k}:{not self.services[k]['task'].done()}"
+            for k in self.services
+        )
+
+        return (
+            f"{time.time()} | "
+            f"Tasks: [{tasks}] | "
+            f"Profiler: {self._profiler.report()} | "
+            f"RAM: {self._profiler.get_samples()}"
+        )
+
+    def logger(self, message):
+
+        if self.debug: print(message)
+
+        self._logger.append(message)
