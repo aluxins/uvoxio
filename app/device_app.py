@@ -202,25 +202,29 @@ class APPService(Service):
 
             if event_id == self.bus.EVT_WIFI_CONNECT:
 
-                if data != self.params.get("WiFi connected"):
+                self.params.set("WiFi connected", data)
 
-                    self.params.set("WiFi connected", data)
+                self.service("MQTTService").network_status(data)
 
-                    self.service("MQTTService").network_status(data)
-
-                    if data:
-                        self.blinky.enable("wifi_connect")
-                        self.blinky.disable("wifi_at_mode")
-
-                        if self.service("NtpService").state == ServiceState.PAUSED:
-                            self.service("NtpService").resume()
-
+                if data:
+                    if self.service("MQTTService").is_conn_issue():
+                        self.blinky.enable("mqtt_issue")
                     else:
-                        self.blinky.enable("wifi_at_mode")
-                        self.blinky.disable("wifi_connect")
+                        self.blinky.disable("mqtt_issue")
 
-                        if self.service("NtpService").state == ServiceState.RUNNING:
-                            self.service("NtpService").pause()
+                    self.blinky.enable("wifi_connect")
+
+                    self.blinky.disable("wifi_at_mode")
+
+                    if self.service("NtpService").state == ServiceState.PAUSED:
+                        self.service("NtpService").resume()
+
+                else:
+                    self.blinky.enable("wifi_at_mode")
+                    self.blinky.disable("wifi_connect")
+
+                    if self.service("NtpService").state == ServiceState.RUNNING:
+                        self.service("NtpService").pause()
 
                 print("WIFI CONNECTED", data)
 
