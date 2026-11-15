@@ -66,6 +66,10 @@ class MQTTService(Service):
 
         self._mqtt.network_status(status)
 
+    def is_conn_issue(self):
+
+        return self._mqtt.is_conn_issue()
+
     async def step(self):
 
         pass

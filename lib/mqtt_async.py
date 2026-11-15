@@ -490,6 +490,9 @@ class MQTTAsync:
 
         return self.client.things_to_do()
 
+    def is_conn_issue(self):
+         return self.client.is_conn_issue()
+
     def stats(self):
         return {
             "robust2": {
