@@ -104,31 +104,29 @@ class Blinky:
 
         cfg = self._current_flash
 
-        if not cfg:
+        if not cfg or not cfg[3]:
             self._led_off()
-            return False
+            return
 
-        if not cfg[3]:
-            self._led_off()
-            return False
+        if cfg[self.toggle]:
 
-        self._led_toggle()
+            self._led_toggle()
 
-        self._current_wait = cfg[self.toggle]
+            self._current_wait = cfg[self.toggle]
 
-        return True
+        self.toggle = 1 if self.toggle == 2 else 2
+
+        return
 
     def _led_toggle(self):
 
-        # OFF
-        if self.toggle == 1:
-            self._led_off()
-            self.toggle = 2
-
         # ON
-        else:
+        if self.toggle == 1:
             self._led_on()
-            self.toggle = 1
+
+        # OFF
+        else:
+            self._led_off()
 
     def _led_off(self):
         if self.inverse:
