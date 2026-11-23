@@ -13,4 +13,6 @@ sys.path.reverse()
 
 gc.collect()
 
+DEBUG = True
+
 print("Boot start")
