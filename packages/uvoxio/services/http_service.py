@@ -1,3 +1,4 @@
+import os
 import uasyncio as asyncio
 
 from uvoxio.core.health import Health
@@ -34,7 +35,7 @@ class HTTPService(Service):
             auth=self.auth,
         )
 
-        self._path_html = self.config.get("path_html")
+        self._path_html = self.resolve_html_path()
 
         self.task = None
         self.health = Health()
@@ -65,3 +66,22 @@ class HTTPService(Service):
 
         pass
 
+    def resolve_html_path(self):
+        """
+        Определение доступного каталога статических файлов.
+        Зависит от режима сборки - development или production.
+        """
+
+        candidates = (
+            self.config.get("path_html", "/rom"),
+            self.config.get("path_html_fallback", "/lib/example_app/web/html"),
+        )
+
+        for path in candidates:
+            try:
+                os.listdir(path)
+                return path
+            except OSError:
+                pass
+
+        raise OSError("HTML directory not found")

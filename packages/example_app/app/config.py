@@ -44,7 +44,9 @@ CONFIG = {
             "port": 80,
             "auth": BasicAuth
         },
-        "path_html": "/lib/example_app/web/html"
+
+        "path_html": "/rom",
+        "path_html_fallback": "/lib/example_app/web/html",
     },
 
     "MQTTService": {
