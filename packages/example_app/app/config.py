@@ -38,7 +38,7 @@ CONFIG = {
         "sse_profiler": 180 # Интервал в секундах между отправкой sse сообщения profiler.
     },
 
-    "HTTPService": {
+    "WebService": {
         "web_server": {
             "host": '0.0.0.0',
             "port": 80,

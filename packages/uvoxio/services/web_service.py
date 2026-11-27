@@ -6,7 +6,7 @@ from uvoxio.core.service import Service
 import uvoxio.lib.aioweb as web
 
 
-class HTTPService(Service):
+class WebService(Service):
 
     SLEEP = 10
 

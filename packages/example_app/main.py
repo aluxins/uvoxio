@@ -6,7 +6,7 @@ from uvoxio.core.supervisor import Supervisor
 from uvoxio.lib.secure_config import SecureConfig
 
 from uvoxio.services.blinky_service import BlinkyService
-from uvoxio.services.http_service import HTTPService
+from uvoxio.services.web_service import WebService
 from uvoxio.services.mqtt_service import MQTTService
 from uvoxio.services.wifi_service import WiFiService
 from uvoxio.services.ntp_service import NtpService
@@ -90,7 +90,7 @@ sup = Supervisor(
 # ---------------------------------------------------
 
 sup.register(
-    HTTPService,
+    WebService,
     Routes
 )
 
