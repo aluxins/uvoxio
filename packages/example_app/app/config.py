@@ -34,15 +34,17 @@ CONFIG = {
     "APPService": {
         "version": "1.0.1",
         "check": 60, # Проверка инициализации при запуске
-        "sse_status": 10, # Интервал в секундах между отправкой sse сообщения status.
-        "sse_profiler": 180 # Интервал в секундах между отправкой sse сообщения profiler.
     },
 
     "WebService": {
         "web_server": {
             "host": '0.0.0.0',
             "port": 80,
-            "auth": BasicAuth
+            "auth": BasicAuth,
+            "sse": {
+                "status_interval": 10,  # Интервал в секундах между отправкой sse сообщения status.
+                "profiler_interval": 180,  # Интервал в секундах между отправкой sse сообщения profiler.
+            }
         },
 
         "path_html": "/rom",

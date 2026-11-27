@@ -20,9 +20,9 @@ class WebService(Service):
 
         self._routes = routes
 
-        web_settings = self.config.get("web_server")
+        self._web_settings = self.config.get("web_server")
 
-        auth = web_settings.get("auth", None)
+        auth = self._web_settings.get("auth", None)
 
         self.auth = auth(
             self.settings.get("WEB_SERVER_USERNAME"),
@@ -30,8 +30,8 @@ class WebService(Service):
         ) if auth else None
 
         self.client = web.App(
-            host=web_settings.get("host", "0.0.0.0"),
-            port=web_settings.get("port", 80),
+            host=self._web_settings.get("host", "0.0.0.0"),
+            port=self._web_settings.get("port", 80),
             auth=self.auth,
         )
 
@@ -48,7 +48,8 @@ class WebService(Service):
 
         # Routes init.
         routes = self._routes(self.client, self.settings, self.bus, self.health_handler,
-                        self.get_params_handler, path_html=self._path_html, debug=self.debug)
+                              self.get_params_handler, self._web_settings.get("sse", {}),
+                              path_html=self._path_html, debug=self.debug)
         await routes.setup()
 
     def health_handler(self):

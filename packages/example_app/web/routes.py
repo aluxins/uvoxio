@@ -2,7 +2,6 @@ import gc
 import time
 import uasyncio as asyncio
 import json
-import os
 
 from uvoxio.core.helpers import hash_sha256
 import uvoxio.lib.aioweb as web
@@ -21,12 +20,13 @@ class Routes:
         ".webp": "image/webp",
     }
 
-    def __init__(self, client, settings, bus, health_handler, get_params_handler, path_html="", debug=False):
+    def __init__(self, client, settings, bus, health_handler, get_params_handler, sse_config, path_html="", debug=False):
         self._client = client
         self._settings = settings
         self._bus = bus
         self._health = health_handler
         self._get_params = get_params_handler
+        self._sse_config = sse_config
         self._path_html = path_html
         self._debug = debug
 
@@ -38,6 +38,9 @@ class Routes:
         self._sse_generation = 0
 
         self._fs_lock = asyncio.Lock()
+
+        self._status_interval = self._sse_config.get("status_interval", 30) * 1000
+        self._profiler_interval = self._sse_config.get("profiler_interval", 300) * 1000
 
     async def __web_page(self, r, w, events=True, path='index.html', data=None):
         """
@@ -262,17 +265,6 @@ class Routes:
 
             self._client._sse = sse
 
-            #
-            # Периоды обновления.
-            #
-            status_period = (
-                    self._get_params("SSE status") * 1000
-            )
-
-            profiler_period = (
-                    self._get_params("SSE profiler") * 1000
-            )
-
             last_status = time.ticks_ms()
             last_profiler = last_status
 
@@ -294,7 +286,7 @@ class Routes:
                     #
                     # Статус устройства.
                     #
-                    if time.ticks_diff(now, last_status) >= status_period or first_run:
+                    if time.ticks_diff(now, last_status) >= self._status_interval or first_run:
                         self._events_list_fill()
 
                         await sse.send(
@@ -309,7 +301,7 @@ class Routes:
                     #
                     # Профилировщик.
                     #
-                    if time.ticks_diff(now, last_profiler) >= profiler_period:
+                    if time.ticks_diff(now, last_profiler) >= self._profiler_interval:
                         await sse.send(
                             json.dumps(
                                 self._get_params(

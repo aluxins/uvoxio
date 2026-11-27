@@ -76,8 +76,6 @@ class APPService(Service):
             "card_time": 0,
             "card_hold": 0,
             "Profiler report": None,
-            "SSE status": self.config.get("sse_status"),
-            "SSE profiler": self.config.get("sse_profiler"),
             "serve": None,
             "alarm": False,
             "alarm_time": 0
