@@ -20,26 +20,39 @@ def unquote_plus(s):
     return ''.join(out)
 
 def parse_qs(s):
-    out = {}
+    result = {}
+
     for x in s.split('&'):
+        if not x:
+            continue
+
         kv = x.split('=', 1)
+
         key = unquote_plus(kv[0])
-        kv[0] = key
-        if len(kv) == 1:
-            val = True
-            kv.append(val)
+        val = unquote_plus(kv[1]) if len(kv) > 1 else True
+
+        parts = key.replace(']', '').split('[')
+
+        d = result
+
+        for part in parts[:-1]:
+            if part not in d:
+                d[part] = {}
+            d = d[part]
+
+        key = parts[-1]
+
+        if key not in d:
+            d[key] = val
         else:
-            val = unquote_plus(kv[1])
-            kv[1] = val
-        tmp = out.get(key, None)
-        if tmp is None:
-            out[key] = val
-        else:
+            tmp = d[key]
+
             if isinstance(tmp, list):
                 tmp.append(val)
             else:
-                out[key] = [tmp, val]
-    return out
+                d[key] = [tmp, val]
+
+    return result
 
 async def _parse_request(r, w):
     line = await r.readline()
