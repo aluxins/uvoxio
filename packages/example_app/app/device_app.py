@@ -64,10 +64,11 @@ class APPService(Service):
             'Version': self.config.get("version"),
             'Platform': platform,
             "Chip Frequency": f"{freq() // 1_000_000}MHz",
-            "WiFi connected": False,
+            "WiFi connection": False,
             "WiFi rssi": 0,
             "WiFi scan": self.wifi_scan_handler,
             "WiFi connect": self.wifi_connect_handler,
+            "MQTT connection": False,
             "Radar version": "",
             "Radar serial": "",
             "Radar distance": 0,
@@ -201,9 +202,11 @@ class APPService(Service):
 
             if event_id == self.bus.EVT_WIFI_CONNECT:
 
-                self.params.set("WiFi connected", data)
+                self.params.set("WiFi connection", data)
 
                 self.service("MQTTService").network_status(data)
+
+                self.params.set("MQTT connection", not self.service("MQTTService").is_conn_issue())
 
                 if data:
                     if self.service("MQTTService").is_conn_issue():

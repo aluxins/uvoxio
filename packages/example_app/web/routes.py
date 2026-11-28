@@ -30,7 +30,10 @@ class Routes:
         self._path_html = path_html
         self._debug = debug
 
-        self._board_data = {"info": {k: None for k in ["IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version"]}}
+        self._board_data = {"info": {k: None for k in [
+            "IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version", "MQTT connection",
+            "WiFi connection"
+        ]}}
         self._events_list = {k: None for k in ["card_uid", "distance", "wifi_rssi", "uptime", "ram_percent"]}
 
         # Активное SSE-соединения.
@@ -81,7 +84,7 @@ class Routes:
                 await self.__read_file(w, self._path_html + '/' + 'menu.html')
             if data:
                 for key in data:
-                    value = "'" + str(data[key]) + "'" if isinstance(data[key], str) else str(data[key])
+                    value = json.dumps(data[key])
                     w.write(f'<script>const {key} = {value};</script>\r\n'.encode())
             await self.__read_file(w, self._path_html + '/' + path)
             if events:
