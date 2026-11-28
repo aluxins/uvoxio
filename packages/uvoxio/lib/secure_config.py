@@ -266,26 +266,32 @@ class SecureConfig(BaseSettings):
     # ------------------------------------------------
 
     def _write(self):
-        self.counter += 1
+        try:
+            self.counter += 1
 
-        self.data["_counter"] = self.counter
+            self.data["_counter"] = self.counter
 
-        raw = ujson.dumps(self.data).encode()
+            raw = ujson.dumps(self.data).encode()
 
-        enc = self._encrypt(raw)
+            enc = self._encrypt(raw)
 
-        blob = self._salt + enc
+            blob = self._salt + enc
 
-        self.slot = (self.slot + 1) % self.SLOT_COUNT
+            self.slot = (self.slot + 1) % self.SLOT_COUNT
 
-        name = self._slot_file(self.slot)
-        tmp = name + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(blob)
+            name = self._slot_file(self.slot)
+            tmp = name + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(blob)
 
-        os.rename(tmp, name)
-        self._dirty = False
-        self._last_save = utime.time()
+            os.rename(tmp, name)
+            self._dirty = False
+            self._last_save = utime.time()
+
+            return True
+
+        except:
+            return False
 
     # ------------------------------------------------
     # public save
@@ -297,12 +303,12 @@ class SecureConfig(BaseSettings):
         if not force:
 
             if not self._dirty:
-                return
+                return False
 
             if now - self._last_save < self.SAVE_INTERVAL:
-                return
+                return False
 
-        self._write()
+        return self._write()
 
     # ------------------------------------------------
     # api
@@ -316,16 +322,16 @@ class SecureConfig(BaseSettings):
 
         if isinstance(current, list):
             if v in current:
-                return
+                return False
             current.append(v)
 
         else:
             if current == v:
-                return
+                return False
             self.data[k] = v
 
         self._dirty = True
-        self.save(True)
+        return self.save(True)
 
     def delete(self, k):
 
