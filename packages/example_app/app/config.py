@@ -23,7 +23,13 @@ CONFIG = {
             "STA_PASSWORD": "",
             "WEB_SERVER_USERNAME": "admin",
             "WEB_SERVER_PASSWORD": hash_sha256("password"),
-            "KEYS": []
+            "KEYS": [],
+
+            "mqtt_server": "192.168.0.1",
+            "mqtt_port": 1883,
+            "mqtt_username": "",
+            "mqtt_password": "",
+            "mqtt_keepalive": 120,
         },
     },
 
@@ -53,14 +59,8 @@ CONFIG = {
 
     "MQTTService": {
         "client_id": "guardix24g_" + device_id(),
-        "host": "192.168.0.15",
-        "port": 1883,
-        "user": "user",
-        "password": "password",
         "socket_timeout": 2,
-        # "message_timeout": 120,
-        "keepalive": 120,
-        # "queue_file": "queue_mqtt.json",
+        "message_timeout": 10,
         "queue_normal_limit": 20,
         "queue_priority_limit": 10,
         "normal_spill_batch": 10,
@@ -119,7 +119,8 @@ CONFIG = {
         "EVT_MQTT_PUBLISH_PID":     15,
         "EVT_MQTT_PUBLISH_STATUS":  16,
         "EVT_SECURITY_PASSWORD":    17,
-        "EVT_WIFI_RSSI":            18
+        "EVT_WIFI_RSSI":            18,
+        "EVT_SET_SETTINGS":         19,
     }
 
 }

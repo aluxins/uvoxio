@@ -274,6 +274,21 @@ class APPService(Service):
                     self.service("WiFiService").ping_update()
                 print("MQTT publish status: ", data)
 
+            if event_id == self.bus.EVT_SET_SETTINGS:
+                if type(data) is dict:
+                    mqtt_reconnect = False
+                    for elem in ['mqtt_server',
+                                 'mqtt_port',
+                                 'mqtt_password',
+                                 'mqtt_username',
+                                 'mqtt_keepalive']:
+                        if (data.get(elem) is not None and
+                                self.settings.set(elem, data.get(elem))):
+                            mqtt_reconnect = True
+                    if mqtt_reconnect:
+                        await self.service("MQTTService").reload_config()
+
+
         if self._test >= 10000:
             self.message.set(
                 "device/ping",

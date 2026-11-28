@@ -33,13 +33,27 @@ class MQTTService(Service):
         )
 
         self._mqtt = MQTTAsync(
-            self.config,
+            self._mqtt_config(),
             self.queue,
             self.on_message,
             self.publish_pid,
             self.publish_status,
-            debug=True
+            debug=self.debug
         )
+
+    def _mqtt_config(self):
+        return {
+            "client_id":        self.config.get("client_id", "Uvoxio"),
+            "server":           self.settings.get("mqtt_server", "192.168.1.1"),
+            "port":             int(self.settings.get("mqtt_port", 1883)),
+            "user":             self.settings.get("mqtt_username", ""),
+            "password":         self.settings.get("mqtt_password", ""),
+            "keepalive":        int(self.settings.get("mqtt_keepalive", 120)),
+            "ssl":              self.config.get("ssl", False),
+            "ssl_params":       self.config.get("ssl_params", None),
+            "socket_timeout":   self.config.get("socket_timeout", 5),
+            "message_timeout":  self.config.get("message_timeout", 10),
+        }
 
     async def initialize(self):
 
@@ -60,6 +74,11 @@ class MQTTService(Service):
     async def shutdown(self):
 
         await self._mqtt.stop()
+
+    async def reload_config(self):
+
+        self._mqtt.reload_config(self._mqtt_config())
+        self._mqtt.reconnect()
 
     def network_status(self, status: bool):
         """

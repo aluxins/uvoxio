@@ -171,16 +171,11 @@ class MQTTAsync:
         class MQTTClient(robust2.MQTTClient):
             DEBUG = False
 
-        self.client = MQTTClient(
-            client_id=self.config["client_id"],
-            server=self.config["host"],
-            port=self.config.get("port", 1883),
-            user=self.config.get("user"),
-            password=self.config.get("password"),
-            keepalive=self.config.get("keepalive", 30),
-            socket_timeout=self.config.get("socket_timeout", 5),
-            message_timeout=self.config.get("message_timeout", 10),
-        )
+            def reload_config(self, **config):
+                for key, value in config.items():
+                    setattr(self, key, value)
+
+        self.client = MQTTClient(**self.config)
 
         # подписка на callback
         self.client.set_callback(self._callback)
@@ -195,6 +190,11 @@ class MQTTAsync:
         # подписки
         for topic, qos in self.config.get("subs", []):
             self.client.subscribe(topic, qos)
+
+    def reload_config(self, config):
+
+        self.config = config
+        self.client.reload_config(**self.config)
 
     # ------------------------
     # CONNECT
@@ -416,7 +416,7 @@ class MQTTAsync:
 
             elif ticks_diff(now, self._next_retry) >= 0:
 
-                self._reconnect()
+                self.reconnect()
 
                 self._next_retry = ticks_add(
                     now,
@@ -438,7 +438,7 @@ class MQTTAsync:
 
         return jitter
 
-    def _reconnect(self):
+    def reconnect(self):
 
         try:
 
