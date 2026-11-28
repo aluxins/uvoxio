@@ -151,6 +151,17 @@ function initSensorData() {
     sensor_output.value = sensor_value / 10;
 }
 
+function initSettingsData() {
+    const inputs = document.querySelectorAll('input.settings');
+
+    inputs.forEach(input => {
+        const key = input.id;
+        if (key in values) {
+            input.value = values[key];
+        }
+    });
+}
+
 
 if (document.getElementById('security')) {
     window.addEventListener('load', initSecurityData);
@@ -166,4 +177,8 @@ if (document.getElementById('index_info')) {
 
 if (document.getElementById('sensor')) {
     window.addEventListener('load', initSensorData);
+}
+
+if (document.getElementById('settings')) {
+    window.addEventListener('load', initSettingsData);
 }

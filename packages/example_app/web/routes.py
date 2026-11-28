@@ -81,7 +81,8 @@ class Routes:
                 await self.__read_file(w, self._path_html + '/' + 'menu.html')
             if data:
                 for key in data:
-                    w.write(f'<script>const {key} = {str(data[key])};</script>\r\n'.encode())
+                    value = "'" + str(data[key]) + "'" if isinstance(data[key], str) else str(data[key])
+                    w.write(f'<script>const {key} = {value};</script>\r\n'.encode())
             await self.__read_file(w, self._path_html + '/' + path)
             if events:
                 await self.__read_file(w, self._path_html + '/' + 'status_bar.html')
@@ -134,6 +135,31 @@ class Routes:
             if 7 <= level <= 100:
                 self._bus.push(self._bus.EVT_SET_RADAR_DISTANCE, level)
             await web_page(r, w, events=False, path='sensor_update.html')
+            await w.drain()
+
+        # Настройки.
+        @self._client.route('/settings', auth=True)
+        async def handler(r, w):
+            await web_page(r, w, path='settings.html', data={
+                'sensor_value': self._get_params('Radar distance'),
+                'mqtt_server': self._settings.get('mqtt_server'),
+                'mqtt_port': self._settings.get('mqtt_port'),
+                'mqtt_username': self._settings.get('mqtt_username'),
+                'mqtt_password': self._settings.get('mqtt_password'),
+                'mqtt_keepalive': self._settings.get('mqtt_keepalive'),
+            })
+            await w.drain()
+
+        # Сохранение настроек.
+        @self._client.route('/settings', methods=['POST'], auth=True)
+        async def handler(r, w):
+            body = await r.read(1024)
+            form = web.parse_qs(body.decode())
+            settings = form.get('settings', None)
+            if settings:
+                self._bus.push(self._bus.EVT_SET_SETTINGS, settings)
+
+            await web_page(r, w, events=False, path='settings_update.html')
             await w.drain()
 
         # Сканирование сетей WiFi.

@@ -55,6 +55,11 @@
     background: #0056b3;
   }
 
+  label {
+    margin-top: 8px;
+    display: block;
+  }
+
   .nav {
     display: flex;
     justify-content: center;
@@ -211,4 +216,18 @@
 
   .key_select {
     background-color:#c8dcf3;
+  }
+
+  .row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .field {
+    flex: 1;
+    box-sizing: border-box;
+  }
+
+  .field-large {
+    flex: 3;
   }
