@@ -21,3 +21,7 @@ ESP32-C6.
 Перед использованием конфигурации с другими платами ESP32-C6 необходимо
 сверить фактическую ёмкость Flash, частоту кварца и аппаратную ревизию
 кристалла с требованиями upstream MicroPython.
+
+## Optional Zigbee build
+
+ESP32-C6 supports the optional uZigbee feature. Enable it with `--zigbee` or select the `esp32c6-zigbee` profile. The Zigbee profile inherits the hardware settings but uses a separate partition table and a smaller LittleFS2 VFS to reserve space for the larger application and ZBOSS storage.

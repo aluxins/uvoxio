@@ -1,0 +1,8 @@
+# Name,       Type, SubType, Offset,   Size,      Flags
+nvs,          data, nvs,     0x9000,   0x6000,
+phy_init,     data, phy,     0xf000,   0x1000,
+factory,      app,  factory, 0x10000,  0x2A0000,
+romfs,        data, 0x8f,    0x2B0000, 0x020000,
+vfs, 		  data, fat,     0x2D0000, 0x12B000,
+zb_storage,   data, fat,     0x3FB000, 0x004000,
+zb_fct,       data, fat,     0x3FF000, 0x001000,

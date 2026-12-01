@@ -41,7 +41,7 @@ else
 fi
 BUILD_DATE=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
 BUILD_ID=$(date -u '+%Y%m%d-%H%M%S')
-PACKAGE_NAME="uvoxio-${BOARD_ID}-${VERSION}-${BUILD_ID}"
+PACKAGE_NAME="uvoxio-${BUILD_VARIANT_ID}-${VERSION}-${BUILD_ID}"
 PACKAGE_DIR="$RELEASE_ROOT/$PACKAGE_NAME"
 mkdir -p "$PACKAGE_DIR"
 
@@ -73,7 +73,9 @@ Build ID:      $BUILD_ID
 Build date:    $BUILD_DATE
 
 Target:        $BOARD_NAME ($BOARD_ID)
+Build variant: $BUILD_VARIANT_ID
 MicroPython board: $MICROPY_BOARD
+Zigbee:        $([[ "$ENABLE_ZIGBEE" == "1" ]] && echo enabled || echo disabled)
 Flash:         ${FLASH_SIZE_MIB} MiB
 
 MicroPython:   $MICROPYTHON_VERSION
@@ -108,7 +110,7 @@ Artifacts:
 EOF
 
 cat > "$PACKAGE_DIR/README.txt" <<EOF
-UVOXIO - $BOARD_NAME FIRMWARE RELEASE
+UVOXIO - $BUILD_VARIANT_ID FIRMWARE RELEASE
 $(printf '%*s' "$((${#BOARD_NAME} + 27))" '' | tr ' ' '=')
 
 FLASHING

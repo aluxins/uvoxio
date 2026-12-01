@@ -11,13 +11,17 @@ done
 install -m 644 "$BOARD_DIR/mpconfigboard.cmake" "$MICROPY_BOARD_DIR/mpconfigboard.cmake"
 install -m 644 "$BOARD_DIR/mpconfigboard.h" "$MICROPY_BOARD_DIR/mpconfigboard.h"
 
-# Optional board-specific sdkconfig defaults. The file is copied unchanged;
-# mpconfigboard.cmake determines which sdkconfig files MicroPython consumes.
 if [[ -f "$BOARD_DIR/sdkconfig.uvosio" ]]; then
     install -m 644 "$BOARD_DIR/sdkconfig.uvosio" "$MICROPY_BOARD_DIR/sdkconfig.uvosio"
+fi
+
+if [[ "$ENABLE_ZIGBEE" == "1" ]]; then
+    install -m 644 "$ZIGBEE_SDKCONFIG" "$MICROPY_BOARD_DIR/sdkconfig.uzigbee"
+    install -m 644 "$BOARD_DIR/features/zigbee/sdkconfig.uvosio-zigbee" \
+        "$MICROPY_BOARD_DIR/sdkconfig.uvosio-zigbee"
 fi
 
 # ESP-IDF resolves custom partition CSV files from ports/esp32.
 install -m 644 "$PARTITION_TABLE_CSV" "$MICROPY_DIR/ports/esp32/$(basename "$PARTITION_TABLE_CSV")"
 
-echo "Board configuration prepared: $BOARD_ID ($MICROPY_BOARD)"
+echo "Board configuration prepared: $BUILD_VARIANT_ID ($MICROPY_BOARD)"

@@ -18,6 +18,14 @@ export PATH="$(dirname "$MPY_CROSS"):$PATH"
 
 "$SCRIPT_DIR/prepare_board.sh"
 
+# Apply narrowly-scoped, idempotent uZigbee integration patches to the
+# MicroPython checkout. No upstream files are replaced wholesale.
+if [[ "$ENABLE_ZIGBEE" == "1" ]]; then
+    python "$SCRIPT_DIR/prepare_uzigbee.py" --enable --micropython-dir "$MICROPY_DIR"
+else
+    python "$SCRIPT_DIR/prepare_uzigbee.py" --disable --micropython-dir "$MICROPY_DIR"
+fi
+
 MAIN_C="$MICROPY_DIR/ports/esp32/main.c"
 MAIN_C_BACKUP="$ROOT/build/.uvoxio/main.c.original"
 PATCHER="$SCRIPT_DIR/prepare_micropython.py"
@@ -36,9 +44,22 @@ restore_micropython_source() {
 }
 trap restore_micropython_source EXIT
 
-echo "Building MicroPython firmware for $BOARD_NAME ($MICROPY_BOARD), mode=$MODE"
+MAKE_ARGS=(
+    "BOARD=$MICROPY_BOARD"
+    "BUILD=$MICROPY_BUILD_NAME"
+    "FROZEN_MANIFEST=$FROZEN_MANIFEST"
+    "-j${BUILD_JOBS:-$(nproc)}"
+)
+if [[ "$ENABLE_ZIGBEE" == "1" ]]; then
+    MAKE_ARGS+=("USER_C_MODULES=$UZIGBEE_CMAKE")
+else
+    MAKE_ARGS+=("USER_C_MODULES=")
+fi
+
+echo "Building MicroPython firmware for $BUILD_VARIANT_ID ($MICROPY_BOARD), mode=$MODE"
+echo "Zigbee: $([[ "$ENABLE_ZIGBEE" == "1" ]] && echo enabled || echo disabled)"
 cd "$MICROPY_DIR/ports/esp32"
-make BOARD="$MICROPY_BOARD" FROZEN_MANIFEST="$FROZEN_MANIFEST" -j"${BUILD_JOBS:-$(nproc)}"
+make "${MAKE_ARGS[@]}"
 
 [[ -s "$MICROPY_BUILD_DIR/firmware.bin" ]] || { echo "ERROR: merged firmware.bin not found in $MICROPY_BUILD_DIR" >&2; exit 1; }
 [[ -s "$PARTITION_TABLE_BIN" ]] || { echo "ERROR: partition-table.bin not found: $PARTITION_TABLE_BIN" >&2; exit 1; }
