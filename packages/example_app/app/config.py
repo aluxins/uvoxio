@@ -42,6 +42,10 @@ CONFIG = {
         "check": 60, # Проверка инициализации при запуске
     },
 
+    "ZigbeeService": {
+
+    },
+
     "WebService": {
         "web_server": {
             "host": '0.0.0.0',
