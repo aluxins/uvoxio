@@ -69,32 +69,20 @@ class MQTTAsync:
 
     RE_CREATION = 10_000
 
-    def __init__(self, config, queue: MQTTQueue, callback, callback_pid=None, callback_status=None, debug=False):
+    def __init__(self, config, queue: MQTTQueue, callback, subs=None, callback_pid=None, callback_status=None, debug=False):
         """
         Args:
             config (dict):
                 MQTT client configuration.
 
-                Required keys:
-                    client_id (str)
-                    host (str)
-
-                Optional keys:
-                    port (int)
-                    user (str)
-                    password (str)
-                    keepalive (int)
-                    socket_timeout (int)
-                    message_timeout (int)
-                    queue_limit (int)
-                    subs (list)
-                    queue_normal_limit (int)
-                    queue_priority_limit (int)
-                    queue_normal_spill_batch (int)
-                    queue_priority_spill_batch (int)
+            queue (MQTTQueue):
+                MQTT message queue.
 
             callback (callable):
                 Function called when an MQTT message is received.
+
+            subs (dict):
+                Subscriptions
 
             callback_pid (Callable):
                 Function called the value of the send message PID.
@@ -110,6 +98,7 @@ class MQTTAsync:
         # Configuration
         # -----------------------------------------------------------------
 
+        self._subs = subs
         self._client_task = None
         self.config = config
         self._callback = callback
@@ -188,8 +177,7 @@ class MQTTAsync:
         self.client.connect()
 
         # подписки
-        for topic, qos in self.config.get("subs", []):
-            self.client.subscribe(topic, qos)
+        self._subscribe()
 
     def reload_config(self, config):
 
@@ -457,12 +445,15 @@ class MQTTAsync:
             self._on_exception(e)
 
     def _on_connected(self):
-
-        for topic, qos in self.config.get("subs", []):
-            self.client.subscribe(topic, qos)
+        self._subscribe()
 
     def _on_exception(self, e):
         self._last_exception = e
+
+    def _subscribe(self):
+        if self._subs:
+            for topic, qos in self._subs:
+                self.client.subscribe(topic, qos)
 
     def error(self):
         return self._last_exception

@@ -36,10 +36,13 @@ class MQTTService(Service):
             self._mqtt_config(),
             self.queue,
             self.on_message,
+            self.config.get("subs", []),
             self.publish_pid,
             self.publish_status,
             debug=self.debug
         )
+
+        self._state = None
 
     def _mqtt_config(self):
         return {
