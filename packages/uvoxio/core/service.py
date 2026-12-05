@@ -6,48 +6,40 @@ class Service:
     """
     Базовый класс сервиса.
 
-    Жизненным циклом сервиса управляет Supervisor.
-
-    Сервис не создает asyncio.Task самостоятельно.
+    Supervisor управляет жизненным циклом и создает asyncio.Task.
+    initialize() выполняется один раз перед основным циклом.
     """
 
-    # Пауза в ms между вызовами step().
     SLEEP = 0
-
-    # Требуемые сервисы.
-    DEPENDS = ()
-
-    # Автоматически перезапускать после аварийного завершения.
+    DEPENDS = []
     AUTO_RESTART = True
-
-    # Максимальное количество перезапусков подряд.
     MAX_RESTARTS = 10
-
-    # Сервис-координатор, который вызывает методы других сервисов.
     COORDINATOR = False
 
-    def __init__(
-            self,
-            bus=None,
-            profiler=None,
-            config=None,
-            settings=None,
-            params=None,
-            logger=None,
-            debug=False
-    ):
+    # Если True, Supervisor после запуска сервиса отдельно ожидает
+    # стабилизации памяти перед запуском следующего сервиса.
+    STARTUP_HEAVY = False
 
+    def __init__(
+        self,
+        bus=None,
+        profiler=None,
+        config=None,
+        settings=None,
+        params=None,
+        logger=None,
+        debug=False
+    ):
         self.service = None
         self.bus = bus
         self.profiler = profiler
-        self.config = config # Неизменяемые параметры сервиса, заданные в коде
-        self.settings = settings # Изменяемые настройки, хранящиеся во Flash
-        self.params = params # Текущие динамические параметры устройства в RAM
-        self.logger = logger
+        self.config = config if config is not None else {}
+        self.settings = settings
+        self.params = params
+        self._logger = logger
         self.debug = debug
 
         self._state = ServiceState.STOPPED
-
         self.started_at = None
         self.restart_count = 0
         self.last_error = None
@@ -58,136 +50,120 @@ class Service:
         self._info = {
             "name": self.__class__.__name__,
             "depends": self.DEPENDS,
-            "state": 0,
+            "state": ServiceState.STOPPED,
             "uptime": 0,
             "restarts": 0,
             "last_error": None,
         }
 
     async def initialize(self):
-        """
-        Вызывается один раз перед запуском цикла.
-        """
-        pass
+        """Подготовка сервиса. Возвращать False только при фатальной ошибке."""
+        return True
 
     async def shutdown(self):
-        """
-        Освобождение ресурсов.
-
-        Вызывается перед остановкой сервиса.
-        """
-        pass
+        """Освобождение ресурсов перед остановкой сервиса."""
+        return None
 
     async def step(self):
-        """
-        Один цикл работы сервиса.
-
-        Обязателен к переопределению.
-        """
         raise NotImplementedError
 
+    async def sleep(self):
+        """Дополнительная динамическая пауза, если она нужна сервису."""
+        return None
+
     async def run(self):
-        """
-        Главный цикл сервиса.
-
-        Обычно НЕ переопределяется.
-        """
-
         self._state = ServiceState.STARTING
         self.started_at = time.time()
+        self.last_error = None
 
         try:
-
-            await self.initialize()
+            initialized = await self.initialize()
+            if initialized is False:
+                raise RuntimeError("Service initialize() returned False")
 
             self._state = ServiceState.RUNNING
 
             while True:
-
                 await self._wait_if_paused()
 
-                await self.profiler.profile(
-                    self.__class__.__name__,
-                    self.step
-                )
+                if self.profiler is not None:
+                    await self.profiler.profile(
+                        self.__class__.__name__,
+                        self.step
+                    )
+                else:
+                    await self.step()
 
                 await self.sleep()
 
                 if self.SLEEP:
                     await asyncio.sleep_ms(self.SLEEP)
 
-        finally:
+        except Exception as exc:
+            self.last_error = repr(exc)
+            self._state = ServiceState.FAILED
+            raise
 
+        finally:
+            previous_state = self._state
             self._state = ServiceState.STOPPING
 
-            await self.shutdown()
-
-            self._state = ServiceState.STOPPED
-
-    async def sleep(self):
-        """
-        Дополнительная пауза между вызовами step(),
-        которую может вызвать сервис.
-        Может использоваться для динамической паузы.
-        """
-        pass
+            try:
+                await self.shutdown()
+            except Exception as exc:
+                if self.last_error is None:
+                    self.last_error = "shutdown: " + repr(exc)
+                if self.debug:
+                    print("Service shutdown error:", self.__class__.__name__, exc)
+                self._state = ServiceState.FAILED
+            else:
+                # Не затираем FAILED, если ошибка возникла в основном цикле.
+                if previous_state != ServiceState.FAILED:
+                    self._state = ServiceState.STOPPED
 
     async def rebooting(self):
-        """
-        Вызывается перед перезапуском устройства.
-        """
-        pass
+        """Вызывается Supervisor перед аппаратной перезагрузкой."""
+        return None
 
     def reboot(self):
-        """
-        Устройство необходимо перезапустить.
-        """
-
         self._state = ServiceState.REBOOT_NEEDED
 
     def pause(self):
-        """Запрос на приостановку сервиса."""
-
         self._pause_event.clear()
 
     def resume(self):
-        """Возобновление работы сервиса."""
-
         self._pause_event.set()
 
     async def _wait_if_paused(self):
-
         if not self._pause_event.is_set():
             self._state = ServiceState.PAUSED
-
             await self._pause_event.wait()
-
             self._state = ServiceState.RUNNING
 
     def logger(self, message):
+        """Совместимый интерфейс логирования сервиса."""
+        if self.debug:
+            print(message)
 
-        if self.debug: print(message)
-
-        self.logger.append(message)
+        if self._logger is not None:
+            try:
+                self._logger.append(message)
+            except Exception as exc:
+                if self.debug:
+                    print("Logger error:", exc)
 
     @property
     def uptime(self):
-
         if self.started_at is None:
             return 0
-
         return time.time() - self.started_at
 
     @property
     def info(self):
-        """
-        Информация о сервисе.
-        """
-
+        self._update_info()
         return self._info
 
     def _update_info(self):
-
         self._info["state"] = self._state
         self._info["uptime"] = self.uptime
         self._info["restarts"] = self.restart_count
@@ -203,32 +179,19 @@ class Service:
 
     @property
     def ready(self):
-        """
-        Готовность сервиса.
-        """
-
-        return self.state == ServiceState.RUNNING
+        # RUNNING означает, что initialize() завершился успешно.
+        return self._state == ServiceState.RUNNING
 
     @property
     def reboot_needed(self):
-        """
-        Требуется перезагрузка устройства.
-        """
+        return self._state == ServiceState.REBOOT_NEEDED
 
-        return self.state == ServiceState.REBOOT_NEEDED
 
 class ServiceState:
-
-    STOPPED = 0          # Сервис остановлен, ресурсы освобождены.
-
-    STARTING = 1         # Выполняется инициализация сервиса.
-
-    RUNNING = 2          # Сервис работает в штатном режиме.
-
-    STOPPING = 3         # Выполняется остановка сервиса и освобождение ресурсов.
-
-    FAILED = 4           # Сервис завершился аварийно.
-
-    REBOOT_NEEDED = 5    # Сервис запросил перезагрузку устройства.
-
-    PAUSED = 6           # Сервис приостановлен, ресурсы сохранены.
+    STOPPED = 0
+    STARTING = 1
+    RUNNING = 2
+    STOPPING = 3
+    FAILED = 4
+    REBOOT_NEEDED = 5
+    PAUSED = 6

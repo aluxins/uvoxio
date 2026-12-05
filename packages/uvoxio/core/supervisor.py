@@ -8,51 +8,29 @@ from uvoxio.core.flash_journal.flash_journal import FlashJournal
 from uvoxio.core.parameter_buffer import ParameterBuffer
 from uvoxio.core.profiler import Profiler
 from uvoxio.core.queues.event_queue import EventQueue
-from uvoxio.core.service import Service
+from uvoxio.core.helpers import print_heap
 
 
 class Supervisor:
     """
-    Супервизор.
+    Supervisor управляет регистрацией, последовательным запуском,
+    остановкой и перезапуском сервисов.
 
-    Регистрирует и запускает асинхронные задачи.
-
-    Следит за состоянием задач и перезапускает
-    их в случае остановки.
-
-    Контролирует состояние RAM и запускает
-    сборщик мусора при необходимости.
-
-    Настраивает автоматический порог GC.
-
-    Создает watchdog timer для контроля
-    зависания системы.
-
-    Устройство будет перезагружено, если watchdog
-    не будет обслужен в течение timeout.
+    Перед запуском следующего сервиса ожидает стабилизации памяти
+    MicroPython и IDF heap после инициализации предыдущего сервиса.
     """
 
-    # Минимальный объем свободной RAM,
-    # при котором выполняется принудительный GC.
-    MIN_RAM = 12 * 1024
+    MIN_RAM = 12 * 1024         # Порог низкой свободной памяти
+    SLEEP = 250                 # ms: Период основного цикла
+    LOGGING_INTERVAL = 12_000   # ms: Интервал отчётов
+    MIN_STEP_GC = 8192          # Минимальная добавка к порогу GC
+    GC_THRESHOLD = 16 * 1024    # Начальный порог GC
 
-    # Период основного цикла Supervisor, сек.
-    SLEEP = 3
-
-    # Через какое количество итераций основного цикла
-    # Supervisor выполнять логирование Profiler.
-    LOGGING_CYCLES = 12 / SLEEP
-
-    # Минимальный объем новых аллокаций до
-    # автоматического запуска GC.
-    #
-    # Ограничивает слишком частые автоматические
-    # сборки мусора.
-    MIN_STEP_GC = 8192
-
-    # Пороговое значение, при достижении которого
-    # автоматически вызывается gc.collect().
-    GC_THRESHOLD = 16 * 1024
+    # Параметры проверки стабилизации памяти.
+    STABLE_INTERVAL = 750       # ms: Интервал между измерениями памяти
+    STABLE_SAMPLES = 3          # Число стабильных измерений
+    STABLE_DELTA = 768          # Допустимое изменение свободной памяти
+    STABLE_TIMEOUT = 6000       # ms: Таймаут ожидания
 
     def __init__(
         self,
@@ -61,27 +39,19 @@ class Supervisor:
         params: ParameterBuffer,
         timeout=5000,
         debug=False,
-        auto_threshold = False
+        auto_threshold=False
     ):
-
         self._config = config
         self._settings = settings
         self._params = params
         self._auto_threshold = auto_threshold
         self.debug = debug
-        self._bus = EventQueue(self._config.get("bus", {}))
 
+        self._bus = EventQueue(self._config.get("bus", {}))
         self.services = {}
 
-        self.wdt = (
-            machine.WDT(timeout=timeout)
-            if not self.debug
-            else None
-        )
-
+        self.wdt = machine.WDT(timeout=timeout) if not self.debug else None
         self._profiler = Profiler()
-
-        self._logger_message = None
 
         self._logger = FlashJournal(
             "/flash/logs",
@@ -91,20 +61,25 @@ class Supervisor:
         )
         self._logger.open()
 
-
         self._reboot = False
+        self._startup_name = None
+        self._settle_started = None
+        self._stable_count = 0
+        self._last_heap_sample = None
+        self._last_log = time.ticks_ms()
 
         gc.threshold(self.GC_THRESHOLD)
 
-    def register(self, service_class, *args):
-        """
-        Регистрация сервиса.
-
-        Args:
-            service_class: Service class
-        """
+    def register(self, service, *args):
+        if isinstance(service, str):
+            service_class = self._load_service_class(service)
+        else:
+            service_class = service
 
         name = service_class.__name__
+
+        if name in self.services:
+            raise ValueError("Service already registered: " + name)
 
         service = service_class(
             *args,
@@ -117,217 +92,315 @@ class Supervisor:
             debug=self.debug
         )
 
+        if self.debug:
+            print_heap(f"After instance {name}")
+
+        gc.collect()
+
         if service.COORDINATOR:
             service.service = self.service
 
         self.services[name] = {
-
             "service": service,
-
-            "task": None
+            "task": None,
+            "enabled": True,
+            "restarts": 0,
+            "next_start": 0,
         }
+        return service
+
+    def _load_service_class(self, path):
+        module_name, class_name = path.rsplit(".", 1)
+
+        module = __import__(
+            module_name,
+            None,
+            None,
+            (class_name,)
+        )
+
+        if self.debug:
+            print_heap(f"After import {class_name}")
+
+        gc.collect()
+
+        return getattr(module, class_name)
+
+    def validate_dependencies(self):
+        """Проверить зависимости после регистрации всех сервисов."""
+        for name, item in self.services.items():
+            for dep in item["service"].DEPENDS:
+                if dep not in self.services:
+                    raise ValueError(
+                        "Service '%s' depends on unregistered service '%s'"
+                        % (name, dep)
+                    )
 
     def _dependencies_ready(self, service):
-        """
-        Проверка зависимостей.
-        """
-
         for dep in service.DEPENDS:
-
-            if not self.services[dep]["service"].ready:
-                self.logger(f"The '{service.__class__.__name__}' service is waiting for '{dep}' dependency.")
-
+            item = self.services.get(dep)
+            if item is None or not item["service"].ready:
                 return False
-
         return True
 
-    def service(self, name) -> Service | None:
-        """
-        Получить сервис.
-        """
-
+    def service(self, name):
         item = self.services.get(name)
+        return item["service"] if item else None
 
-        if item:
-            return item["service"]
-
-        return None
-
-    def stop(self, name):
-
+    async def stop(self, name):
         item = self.services.get(name)
+        if item is None:
+            return False
 
-        if item:
-            item["task"].cancel()
+        item["enabled"] = False
+        task = item["task"]
+        item["task"] = None
 
-    def restart(self, name):
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except BaseException:
+                pass
 
-        self.stop(name)
+        if self._startup_name == name:
+            self._clear_startup()
+        return True
 
+    async def restart(self, name):
         item = self.services.get(name)
+        if item is None:
+            return False
 
-        if item:
+        task = item["task"]
+        item["task"] = None
 
-            self._start(item)
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except BaseException:
+                pass
+
+        item["enabled"] = True
+        item["next_start"] = time.ticks_ms()
+        if self._startup_name == name:
+            self._clear_startup()
+        return True
 
     async def run(self):
-
-        counter = 0
+        self.validate_dependencies()
 
         while True:
+            now = time.ticks_ms()
 
-            #
-            # Проверка свободной RAM.
-            #
+            # Ручной GC только при низкой свободной куче MicroPython.
             free = gc.mem_free()
-
-            #
-            # Принудительный запуск GC.
-            #
-            # Само решение принимает Supervisor,
-            # а Profiler выполняет gc.collect()
-            # и одновременно собирает статистику.
-            #
             if free < self.MIN_RAM:
-
-                self.logger(f"LOW RAM < {free}")
-
+                self.logger("LOW RAM < %d" % free)
                 self._profiler.collect_gc()
-
                 if self._auto_threshold:
                     self._tune_gc()
 
-                await asyncio.sleep_ms(0)
-
-            #
-            # Формирование отчета Profiler.
-            #
-            if counter >= self.LOGGING_CYCLES:
-
-                self.logger(self.get_report())
-
-                counter = 0
-
-            else:
-                counter += 1
-
-
-            #
-            # Запуск задач.
-            #
-            for item in self.services.values():
-
-                if item["task"] is not None:
-                    continue
-
-                self._start(item)
-
-            #
-            # Проверка состояния задач.
-            #
+            # Завершившиеся задачи: не перезапускаем их параллельно старой.
             for name, item in self.services.items():
+                task = item["task"]
+                if task is not None and task.done():
+                    item["task"] = None
 
-                if item["task"] is not None and item["task"].done():
+                    if self._startup_name == name:
+                        self._clear_startup()
 
-                    self.logger(f"Restart task {name}")
+                    service = item["service"]
+                    if service.reboot_needed:
+                        self._reboot = True
+                        continue
 
-                    self.restart(name)
+                    if item["enabled"] and service.AUTO_RESTART:
+                        item["restarts"] += 1
+                        service.restart_count = item["restarts"]
 
-                    await asyncio.sleep_ms(10)
+                        if service.MAX_RESTARTS and item["restarts"] > service.MAX_RESTARTS:
+                            item["enabled"] = False
+                            self.logger("Restart limit reached: " + name)
+                        else:
+                            # Небольшая пауза предотвращает быстрый цикл ошибок.
+                            item["next_start"] = time.ticks_add(now, 1000)
+                            self.logger("Service stopped; restart scheduled: " + name)
 
-                if item["service"].reboot_needed:
-                    self._reboot = True
+            # В каждый момент времени инициализируется не более одного сервиса.
+            if self._startup_name is not None:
+                self._settle_startup(now)
+            else:
+                self._start_next(now)
 
-            #
-            # Перезапуск устройства.
-            #
+            # Периодический отчет.
+            if time.ticks_diff(now, self._last_log) >= self.LOGGING_INTERVAL:
+                self.logger(self.get_report())
+                self._last_log = now
+
             if self._reboot:
-
                 self.logger("Rebooting the device.")
-
-                for name, item in self.services.items():
-                    await item["service"].rebooting()
-
-                await asyncio.sleep_ms(10)
-
+                for item in self.services.values():
+                    try:
+                        await item["service"].rebooting()
+                    except Exception as exc:
+                        self.logger("Reboot hook error: " + repr(exc))
+                await asyncio.sleep_ms(20)
                 machine.reset()
 
-            #
-            # Watchdog.
-            #
             if self.wdt:
                 self.wdt.feed()
 
-            await asyncio.sleep(
-                self.SLEEP
-            )
+            await asyncio.sleep_ms(self.SLEEP)
 
-    def _start(self, item):
+    def _start_next(self, now):
+        for name, item in self.services.items():
+            if not item["enabled"] or item["task"] is not None:
+                continue
+
+            if time.ticks_diff(now, item["next_start"]) < 0:
+                continue
+
+            service = item["service"]
+            if not self._dependencies_ready(service):
+                continue
+
+            gc.collect()
+
+            item["task"] = asyncio.create_task(service.run())
+            self._startup_name = name
+            self._settle_started = None
+            self._stable_count = 0
+            self._last_heap_sample = None
+
+            if self.debug:
+                print_heap(f"Supervisor: starting {name}")
+            return
+
+    def _settle_startup(self, now):
+        name = self._startup_name
+        item = self.services.get(name)
+
+        if item is None:
+            self._clear_startup()
+            return
+
+        task = item["task"]
+        if task is None or task.done():
+            self._clear_startup()
+            return
 
         service = item["service"]
 
-        if self._dependencies_ready(service):
+        # Обычные сервисы не блокируют запуск следующих.
+        if not getattr(service, "STARTUP_HEAVY", False):
+            self._clear_startup()
+            return
 
-            item["task"] = asyncio.create_task(
-                service.run()
-            )
+        # Тяжёлые сервисы должны завершить инициализацию.
+        if not service.ready:
+            return
+
+        if not service.STARTUP_HEAVY:
+            self._clear_startup()
+            return
+
+        if self._settle_started is None:
+            self._settle_started = now
+            self._stable_count = 0
+            self._last_heap_sample = self._heap_snapshot()
+            return
+
+        if time.ticks_diff(now, self._settle_started) >= self.STABLE_TIMEOUT:
+            if self.debug:
+                print("Supervisor: heap settle timeout:", name)
+            gc.collect()
+            self._clear_startup()
+            return
+
+        if time.ticks_diff(now, self._last_heap_sample[0]) < self.STABLE_INTERVAL:
+            return
+
+        current = self._heap_snapshot()
+        previous = self._last_heap_sample
+        self._last_heap_sample = current
+
+        # Сравниваем MicroPython free и крупнейший свободный блок IDF.
+        stable = (
+            abs(current[1] - previous[1]) <= self.STABLE_DELTA
+            and abs(current[2] - previous[2]) <= self.STABLE_DELTA
+        )
+
+        if stable:
+            self._stable_count += 1
+        else:
+            self._stable_count = 0
+
+        if self._stable_count >= self.STABLE_SAMPLES:
+            gc.collect()
+            if self.debug:
+                print("Supervisor: heap stable after", name, current[1:])
+            self._clear_startup()
+
+    def _heap_snapshot(self):
+        """(ticks_ms, micropython_free, idf_free, idf_largest)."""
+        py_free = gc.mem_free()
+        idf_free = -1
+        idf_largest = -1
+
+        try:
+            import esp32
+            heaps = esp32.idf_heap_info(esp32.HEAP_DATA)
+            if heaps:
+                # На ESP32-C6 обычно один основной HEAP_DATA region.
+                # Если регионов несколько, берём суммарный free и max block.
+                idf_free = 0
+                idf_largest = 0
+                for heap in heaps:
+                    total, free, largest, minimum = heap
+                    idf_free += free
+                    if largest > idf_largest:
+                        idf_largest = largest
+        except Exception:
+            pass
+
+        return (time.ticks_ms(), py_free, idf_free, idf_largest)
+
+    def _clear_startup(self):
+        self._startup_name = None
+        self._settle_started = None
+        self._stable_count = 0
+        self._last_heap_sample = None
 
     def _tune_gc(self):
-        """
-        Адаптивная настройка порога автоматического
-        запуска Garbage Collector если auto_threshold=True.
-
-        Алгоритм:
-
-            1. Получаем текущий объем занятой
-               и свободной памяти.
-
-            2. Вычисляем следующий порог:
-
-               alloc + max(
-                   free // 4,
-                   MIN_STEP_GC
-               )
-
-            3. Если свободной памяти много,
-               GC запускается реже.
-
-            4. При малом количестве RAM минимальный
-               шаг ограничивается MIN_STEP_GC.
-
-        Это позволяет снизить вероятность слишком
-        частых автоматических запусков GC.
-        """
-
         free = gc.mem_free()
         alloc = gc.mem_alloc()
-
-        threshold = (
-            alloc
-            + max(
-                free // 4,
-                self.MIN_STEP_GC
-            )
-        )
-
-        gc.threshold(threshold)
+        gc.threshold(alloc + max(free // 4, self.MIN_STEP_GC))
 
     def get_report(self):
-
         tasks = " ".join(
-            f"{k}:{not self.services[k]['task'].done()}"
-            for k in self.services
+            "%s:%s" % (
+                name,
+                bool(item["task"] is not None and not item["task"].done())
+            )
+            for name, item in self.services.items()
         )
-
         return (
-            f"{time.time()} | "
-            f"Tasks: [{tasks}] | "
-            f"Profiler: {self._profiler.report()} | "
-            f"RAM: {self._profiler.get_samples()}"
+            "%s | Tasks: [%s] | Profiler: %s | RAM: %s"
+            % (
+                time.time(),
+                tasks,
+                self._profiler.report(),
+                self._profiler.get_samples()
+            )
         )
 
     def logger(self, message):
-
-        if self.debug: print(message)
-
-        self._logger.append(message)
+        if self.debug:
+            print(message)
+        try:
+            self._logger.append(message)
+        except Exception as exc:
+            if self.debug:
+                print("Flash logger error:", exc)

@@ -57,7 +57,12 @@ class MQTTService(Service):
 
     async def initialize(self):
 
-        await self._mqtt.start()
+        try:
+            await self._mqtt.start()
+            return True
+        except Exception as e:
+            if self.debug: print("MQTT exception:", e)
+            return False
 
     async def push(self, data):
         # When we have messages with the retain flag set, only one last message with that flag is sent!
@@ -93,7 +98,15 @@ class MQTTService(Service):
 
     async def step(self):
 
-        pass
+        state = not self._mqtt.is_conn_issue()
+        if state != self._state:
+            self._send_event(self.bus.EVT_MQTT_CONNECTED, state)
+            self._state = state
+
+
+    def _send_event(self, event, data):
+        if self.bus is not None:
+            self.bus.push(event, data)
 
     def on_message(self, topic, msg, retained, qos):
         """

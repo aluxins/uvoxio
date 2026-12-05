@@ -1,4 +1,6 @@
 import os
+import gc
+import esp32
 from ubinascii import hexlify
 from hashlib import sha256
 from machine import unique_id
@@ -89,3 +91,15 @@ def device_id():
     """
 
     return unique_id().hex() # "".join("{:02X}".format(b) for b in unique_id())
+
+def print_heap(label):
+
+    print("\n--- %s ---" % label)
+    print("MicroPython:", gc.mem_free())
+
+    for index, item in enumerate(esp32.idf_heap_info(esp32.HEAP_DATA)):
+        total, free, largest, minimum = item
+        print(
+            "Heap %d: total=%d free=%d largest=%d min=%d"
+            % (index, total, free, largest, minimum)
+        )

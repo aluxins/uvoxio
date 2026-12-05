@@ -52,6 +52,8 @@ class WebService(Service):
                               path_html=self._path_html, debug=self.debug)
         await routes.setup()
 
+        return True
+
     def health_handler(self):
 
         return self.health.report(

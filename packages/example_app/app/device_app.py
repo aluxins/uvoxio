@@ -114,6 +114,8 @@ class APPService(Service):
         self.blinky = self.service("BlinkyService")
         self.parameter_init()
 
+        return True
+
     async def wifi_scan_handler(self, ssid=None, password=None):
 
         return sorted(ssid.decode('utf-8') for ssid, *_ in await self.service("WiFiService").scan())
