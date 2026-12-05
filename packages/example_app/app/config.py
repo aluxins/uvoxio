@@ -79,15 +79,30 @@ CONFIG = {
             "mqtt_issue":       [3, 300, 300],
             "wifi_connect":     [4, 300, 5000],
             "wifi_at_mode":     [5, 1000, 1000],
-            "default":          [6, 5000, False]
+            "default":          [6, 3000, 3000]
         },
 
+        "gpio_pin": 23,
         "inverse": False
     },
 
     "RadarService": {
         "size_buff": 10,
         "agc": False,
+        "uart_tx": 4,
+        "uart_rx": 5
+    },
+
+    "ReaderService": {
+        "spi": {
+            "id": 1,
+            "baudrate": 2_000_000,
+            "polarity": 0,
+            "phase": 0,
+            "sck": 6,
+            "mosi": 7,
+            "miso": 2,
+            "cs": 0}
     },
 
     "NtpService": {
