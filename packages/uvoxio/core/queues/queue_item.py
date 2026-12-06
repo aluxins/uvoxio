@@ -13,3 +13,6 @@ class QueueItem:
 
     def decode(self, data):
         raise NotImplementedError
+
+    def copy_from(self, other):
+        pass

@@ -1,21 +1,27 @@
 from uvoxio.core.queues.fifo_queue import FIFOQueue
-from uvoxio.core.queues.mqtt_message import MQTTMessage
 
 
-class MQTTQueueRAM(FIFOQueue):
+class QueueRAM(FIFOQueue):
     """
-    Очередь MQTT сообщений (RAM).
+    Очередь сообщений (RAM).
 
     FIFO очередь фиксированного размера на основе кольцевого буфера.
 
     Особенности:
     - не выделяет память во время работы;
-    - хранит заранее созданные MQTTMessage;
+    - хранит заранее созданные QueueItem;
     - поддерживает O(1) push/pop;
     - совместима с FIFOQueue;
     """
 
-    def __init__(self, capacity=50, circular=False):
+    def __init__(self, message, capacity=50, circular=False):
+        """
+
+        Args:
+            message: QueueItem
+            capacity: int
+            circular: bool
+        """
 
         super().__init__(capacity)
 
@@ -30,7 +36,7 @@ class MQTTQueueRAM(FIFOQueue):
         # Во время работы новые объекты не создаются.
         #
         self._messages = [
-            MQTTMessage()
+            message()
             for _ in range(capacity)
         ]
 
@@ -64,12 +70,12 @@ class MQTTQueueRAM(FIFOQueue):
     # Producer
     # ==========================================================
 
-    def push(self, message: MQTTMessage):
+    def push(self, message):
         """
-        Добавить MQTTMessage в очередь.
+        Добавить QueueItem в очередь.
 
         Args:
-            message : MQTTMessage
+            message : QueueItem
 
         Returns:
             Bool
@@ -99,12 +105,12 @@ class MQTTQueueRAM(FIFOQueue):
     # Consumer
     # ==========================================================
 
-    def pop(self, out: MQTTMessage):
+    def pop(self, out):
         """
         Извлечь первое сообщение.
 
         Args:
-            out : MQTTMessage
+            out : QueueItem
 
         Returns:
             bool
@@ -132,7 +138,7 @@ class MQTTQueueRAM(FIFOQueue):
         Возвращает первое сообщение без удаления.
 
         Returns:
-            MQTTMessage | None
+            QueueItem | None
         """
 
         if self.is_empty():

@@ -1,5 +1,5 @@
 from uvoxio.core.queues.fifo_queue import FIFOQueue
-from uvoxio.core.queues.mqtt_queue_ram import MQTTQueueRAM
+from uvoxio.core.queues.queue_ram import QueueRAM
 from uvoxio.core.queues.persistent_queue import PersistentQueue
 from uvoxio.core.flash_journal.flash_journal import FlashJournal
 from uvoxio.core.queues.mqtt_message import MQTTMessage
@@ -26,8 +26,8 @@ class MQTTQueue(FIFOQueue):
             priority_spill_batch=5,
     ):
 
-        ram_normal_queue = MQTTQueueRAM(normal_capacity)
-        ram_priority_queue = MQTTQueueRAM(priority_capacity)
+        ram_normal_queue = QueueRAM(MQTTMessage, normal_capacity)
+        ram_priority_queue = QueueRAM(MQTTMessage, priority_capacity)
 
         flash_normal_queue = self._init_flash_queue("/flash/mqtt_normal", 8, 1 * 1024, True)
         flash_normal_queue.open()
