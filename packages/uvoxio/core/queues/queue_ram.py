@@ -181,7 +181,7 @@ class QueueRAM(FIFOQueue):
 
     def __repr__(self):
 
-        return "MQTTQueueRAM size=%d/%d, head/tail=%d/%d" % (
+        return "QueueRAM size=%d/%d, head/tail=%d/%d" % (
             self._size,
             self._capacity,
             self._head,
