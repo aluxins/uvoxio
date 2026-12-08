@@ -162,6 +162,8 @@ class MQTTAsync:
 
             def reload_config(self, **config):
                 for key, value in config.items():
+                    if key == "password":
+                        key = "pswd"
                     setattr(self, key, value)
 
         self.client = MQTTClient(**self.config)
