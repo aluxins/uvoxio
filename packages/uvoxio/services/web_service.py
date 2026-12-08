@@ -4,6 +4,7 @@ import uasyncio as asyncio
 from uvoxio.core.health import Health
 from uvoxio.core.service import Service
 import uvoxio.lib.aioweb as web
+from uvoxio.lib.routes import Routes
 
 
 class WebService(Service):
@@ -14,7 +15,7 @@ class WebService(Service):
         "WiFiService",
     )
 
-    def __init__(self, routes, **kwargs):
+    def __init__(self, routes=Routes, **kwargs):
 
         super().__init__(**kwargs)
 
