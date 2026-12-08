@@ -4,7 +4,7 @@ from urandom import getrandbits
 from time import ticks_add, ticks_diff, ticks_ms
 
 from uvoxio.core.queues.mqtt_queue import MQTTQueue
-from uvoxio.core.queues.mqtt_message import MQTTMessage
+from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
 from uvoxio.lib.robust2 import robust2
 
 

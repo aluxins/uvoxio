@@ -2,7 +2,7 @@ from uvoxio.core.queues.fifo_queue import FIFOQueue
 from uvoxio.core.queues.queue_ram import QueueRAM
 from uvoxio.core.queues.persistent_queue import PersistentQueue
 from uvoxio.core.flash_journal.flash_journal import FlashJournal
-from uvoxio.core.queues.mqtt_message import MQTTMessage
+from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
 
 
 class MQTTQueue(FIFOQueue):

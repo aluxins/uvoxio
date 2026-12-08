@@ -1,4 +1,4 @@
-from uvoxio.core.queues.queue_item import QueueItem
+from uvoxio.core.queues.messages.queue_item import QueueItem
 
 
 class MQTTMessage(QueueItem):

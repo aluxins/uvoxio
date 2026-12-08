@@ -1,6 +1,6 @@
 import ujson
 
-from uvoxio.core.queues.event import Event
+from uvoxio.core.queues.messages.event import Event
 from uvoxio.core.service import Service
 from uvoxio.lib.mqtt_async import MQTTAsync
 from uvoxio.core.queues.mqtt_queue import MQTTQueue

@@ -1,4 +1,4 @@
-from uvoxio.core.queues.event import Event
+from uvoxio.core.queues.messages.event import Event
 from uvoxio.core.queues.fifo_queue import FIFOQueue
 
 
