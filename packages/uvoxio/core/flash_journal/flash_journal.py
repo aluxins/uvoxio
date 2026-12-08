@@ -42,7 +42,8 @@ class FlashJournal:
             path,
             segment_count=4,
             segment_size=4096,
-            circular=False
+            circular=False,
+            recovery=True
     ):
         """
         Создать экземпляр журнала.
@@ -69,6 +70,9 @@ class FlashJournal:
                 самые старые сегменты автоматически очищаются и используются
                 повторно.
 
+            recovery (bool):
+                Автоматическое восстановление в случае повреждения файлов.
+
         Raises:
             ValueError:
                 Переданы некорректные параметры конструктора.
@@ -85,6 +89,7 @@ class FlashJournal:
         self.segment_count = segment_count
         self.segment_size = segment_size
         self.circular = circular
+        self.recovery = recovery
 
         # Все сегменты журнала
         self.segments = []
@@ -127,7 +132,12 @@ class FlashJournal:
 
             segment.load_header()
 
-        self.recover()
+        try:
+            self.recover()
+
+        except Exception as e:
+            self.format()
+            raise FlashJournalError(e)
 
     @staticmethod
     def _makedirs(path):
