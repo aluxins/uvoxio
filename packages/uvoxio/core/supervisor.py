@@ -47,10 +47,32 @@ class Supervisor:
         self._auto_threshold = auto_threshold
         self.debug = debug
 
-        self._bus = EventQueue(self._config.get("bus", {}))
+        self._bus = None
+        self.wdt = None
+        self._profiler = None
+        self._logger = None
         self.services = {}
 
-        self.wdt = machine.WDT(timeout=timeout) if not self.debug else None
+        self._reboot = False
+        self._startup_name = None
+        self._settle_started = None
+        self._stable_count = 0
+        self._last_heap_sample = None
+        self._last_log = time.ticks_ms()
+
+        self._initialize(timeout)
+
+    def _initialize(self, timeout):
+
+        if not self.debug:
+            self.wdt = machine.WDT(
+                timeout=timeout
+            )
+
+        self._bus = EventQueue(
+            self._config.get("bus", {})
+        )
+
         self._profiler = Profiler()
 
         self._logger = FlashJournal(
@@ -59,14 +81,8 @@ class Supervisor:
             segment_size=4096,
             circular=True
         )
-        self._logger.open()
 
-        self._reboot = False
-        self._startup_name = None
-        self._settle_started = None
-        self._stable_count = 0
-        self._last_heap_sample = None
-        self._last_log = time.ticks_ms()
+        self._logger.open()
 
         gc.threshold(self.GC_THRESHOLD)
 
@@ -399,6 +415,10 @@ class Supervisor:
     def logger(self, message):
         if self.debug:
             print(message)
+
+        if self._logger is None:
+            return
+
         try:
             self._logger.append(message)
         except Exception as exc:
