@@ -7,6 +7,6 @@ from example_app.main import main
 
 gc.collect()
 
-print("uVoxio: starting application")
+print("Uvoxio: starting application")
 
 asyncio.run(main())
