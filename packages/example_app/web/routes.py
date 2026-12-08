@@ -4,7 +4,7 @@ import uasyncio as asyncio
 import json
 
 from uvoxio.core.helpers import hash_sha256
-import uvoxio.lib.aioweb as web
+from uvoxio.lib.aioweb import parse_qs, EventSource
 
 
 class Routes:
@@ -133,7 +133,7 @@ class Routes:
         @self._client.route('/sensor', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             level = int(form.get('level'))
             if 7 <= level <= 100:
                 self._bus.push(self._bus.EVT_SET_RADAR_DISTANCE, level)
@@ -157,7 +157,7 @@ class Routes:
         @self._client.route('/settings', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             settings = form.get('settings', None)
             if settings:
                 self._bus.push(self._bus.EVT_SET_SETTINGS, settings)
@@ -177,7 +177,7 @@ class Routes:
         async def handler(r, w):
             await web_page(r, w, events=False, path='wifi_update.html')
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             ssid = form.get('ssid')
             password = form.get('password')
             if ssid and password:
@@ -195,7 +195,7 @@ class Routes:
         @self._client.route('/keys', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             key = form.get('key')
             if key:
                 self._settings.set("KEYS", key)
@@ -206,7 +206,7 @@ class Routes:
         @self._client.route('/key_remove', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             key = form.get('key')
             self._settings.delete_item("KEYS", key)
             await web_page(r, w, events=False, path='keys_update.html')
@@ -225,7 +225,7 @@ class Routes:
             new = None
 
             body = await r.read(1024)
-            form = web.parse_qs(body.decode())
+            form = parse_qs(body.decode())
             old = hash_sha256(form.get('old'))
             new = hash_sha256(form.get('new'))
             confirm = hash_sha256(form.get('confirm'))
@@ -290,7 +290,7 @@ class Routes:
             #
             # Создаем новое SSE.
             #
-            sse = await web.EventSource.upgrade(r, w)
+            sse = await EventSource.upgrade(r, w)
 
             self._client._sse = sse
 
