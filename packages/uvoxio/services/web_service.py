@@ -1,7 +1,6 @@
 import os
 import uasyncio as asyncio
 
-from uvoxio.core.health import Health
 from uvoxio.core.service import Service
 import uvoxio.lib.aioweb as web
 from uvoxio.lib.routes import Routes
@@ -39,7 +38,6 @@ class WebService(Service):
         self._path_html = self.resolve_html_path()
 
         self.task = None
-        self.health = Health()
 
     async def initialize(self):
 
