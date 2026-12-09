@@ -61,17 +61,6 @@ class WebService(Service):
 
         return True
 
-    def health_handler(self):
-
-        return self.health.report(
-            rssi=self.params.get("WiFi rssi")
-        )
-
-    def get_params_handler(self, name=None, default=None):
-        if name:
-            return self.params.get(name, default)
-        return self.params.all()
-
     async def step(self):
 
         pass
