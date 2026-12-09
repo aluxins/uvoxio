@@ -1,8 +1,8 @@
 import gc
 import os
 import time
-from machine import unique_id
 
+from uvoxio.core.helpers import device_id
 
 class Health:
 
@@ -11,13 +11,9 @@ class Health:
 
         self._start_time = time.ticks_ms()
 
-        # Device ID
-        uid = unique_id()
-        uid_hex = "".join("%02x" % b for b in uid)
-
         self._report = {
             "version": version,
-            "device_id": uid_hex,
+            "device_id": device_id(),
             "uptime": 0,
             "ram_total": 0,
             "ram_used": 0,
@@ -36,7 +32,7 @@ class Health:
         s = sec % 60
         return "%dd %02d:%02d:%02d" % (d, h, m, s)
 
-    def report(self, rssi=0):
+    def report(self):
 
         # RAM
         free = gc.mem_free()
@@ -59,6 +55,10 @@ class Health:
         self._report["ram_percent"] = round(used / total * 100)
         self._report["flash_total"] = total_flash
         self._report["flash_free"] = free_flash
-        self._report["wifi_rssi"] = rssi
 
         return self._report
+
+    def set(self, key, value):
+
+        if key in self._report:
+            self._report[key] = value

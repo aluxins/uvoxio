@@ -9,6 +9,7 @@ from uvoxio.core.parameter_buffer import ParameterBuffer
 from uvoxio.core.profiler import Profiler
 from uvoxio.core.queues.event_queue import EventQueue
 from uvoxio.core.helpers import print_heap
+from uvoxio.core.health import Health
 
 
 class Supervisor:
@@ -51,6 +52,7 @@ class Supervisor:
         self.wdt = None
         self._profiler = None
         self._logger = None
+        self._health = None
         self.services = {}
 
         self._reboot = False
@@ -68,6 +70,8 @@ class Supervisor:
             self.wdt = machine.WDT(
                 timeout=timeout
             )
+
+        self._health = Health()
 
         self._bus = EventQueue(
             self._config.get("bus", {})
@@ -105,6 +109,7 @@ class Supervisor:
             settings=self._settings,
             params=self._params,
             logger=self._logger,
+            health=self._health,
             debug=self.debug
         )
 
