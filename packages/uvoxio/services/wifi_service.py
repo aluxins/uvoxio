@@ -413,6 +413,7 @@ class WiFiService(Service):
         if rssi != self._last_rssi:
             if self.bus is not None:
                 self._send_event(self.bus.EVT_WIFI_RSSI, rssi)
+            self.health.set("wifi_rssi", rssi)
             self._last_rssi = rssi
 
         if self.debug:
