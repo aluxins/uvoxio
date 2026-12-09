@@ -1,7 +1,6 @@
 from random import randrange
 
 from uvoxio.core.helpers import device_id, hash_sha256
-from uvoxio.lib.basic_auth import BasicAuth
 
 CONFIG = {
 
@@ -50,7 +49,6 @@ CONFIG = {
         "web_server": {
             "host": '0.0.0.0',
             "port": 80,
-            "auth": BasicAuth,
             "sse": {
                 "status_interval": 10,  # Интервал в секундах между отправкой sse сообщения status.
                 "profiler_interval": 180,  # Интервал в секундах между отправкой sse сообщения profiler.

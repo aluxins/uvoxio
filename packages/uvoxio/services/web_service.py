@@ -4,6 +4,7 @@ import uasyncio as asyncio
 from uvoxio.core.service import Service
 import uvoxio.lib.aioweb as web
 from uvoxio.lib.routes import Routes
+from uvoxio.lib.basic_auth import BasicAuth
 
 
 class WebService(Service):
@@ -20,9 +21,9 @@ class WebService(Service):
 
         self._routes = routes
 
-        self._web_settings = self.config.get("web_server")
+        web_config = self.config.get("web_server")
 
-        auth = self._web_settings.get("auth", None)
+        auth = web_config.get("auth", BasicAuth)
 
         self.auth = auth(
             self.settings.get("WEB_SERVER_USERNAME"),
@@ -30,8 +31,8 @@ class WebService(Service):
         ) if auth else None
 
         self.client = web.App(
-            host=self._web_settings.get("host", "0.0.0.0"),
-            port=self._web_settings.get("port", 80),
+            host=web_config.get("host", "0.0.0.0"),
+            port=web_config.get("port", 80),
             auth=self.auth,
         )
 
