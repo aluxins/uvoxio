@@ -47,9 +47,16 @@ class WebService(Service):
             self.task = asyncio.create_task(self.client.serve())
 
         # Routes init.
-        routes = self._routes(self.client, self.settings, self.bus, self.health_handler,
-                              self.get_params_handler, self._web_settings.get("sse", {}),
-                              path_html=self._path_html, debug=self.debug)
+        routes = self._routes(
+            client=self.client,
+            config = self.config,
+            settings = self.settings,
+            params = self.params,
+            bus=self.bus,
+            health=self.health.report,
+            path_html=self._path_html,
+            debug=self.debug)
+
         await routes.setup()
 
         return True
