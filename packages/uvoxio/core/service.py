@@ -28,6 +28,7 @@ class Service:
         settings=None,
         params=None,
         logger=None,
+        health=None,
         debug=False
     ):
         self.service = None
@@ -37,6 +38,7 @@ class Service:
         self.settings = settings
         self.params = params
         self._logger = logger
+        self.health = health
         self.debug = debug
 
         self._state = ServiceState.STOPPED
