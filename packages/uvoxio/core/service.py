@@ -181,8 +181,8 @@ class Service:
 
     @property
     def ready(self):
-        # RUNNING означает, что initialize() завершился успешно.
-        return self._state == ServiceState.RUNNING
+        # RUNNING или PAUSED означает, что initialize() завершился успешно.
+        return self._state == ServiceState.RUNNING or self._state == ServiceState.PAUSED
 
     @property
     def reboot_needed(self):
