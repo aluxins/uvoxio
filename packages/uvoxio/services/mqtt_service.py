@@ -47,7 +47,7 @@ class MQTTService(Service):
     def _mqtt_config(self):
         return {
             "client_id":        self.config.get("client_id", "Uvoxio"),
-            "server":           self.settings.get("mqtt_server", "192.168.1.1"),
+            "server":           self.settings.get("mqtt_server", "192.168.0.1"),
             "port":             int(self.settings.get("mqtt_port", 1883)),
             "user":             self.settings.get("mqtt_username", ""),
             "password":         self.settings.get("mqtt_password", ""),
@@ -78,6 +78,8 @@ class MQTTService(Service):
         if self.debug: print("MQTT client queue stat:", len(self._mqtt.client.msg_to_send),
                              len(self._mqtt.client.sub_to_send),
                              len(self._mqtt.client.msg_to_confirm), len(self._mqtt.client.sub_to_confirm))
+
+        return status
 
     async def shutdown(self):
 
