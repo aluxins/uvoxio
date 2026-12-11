@@ -30,11 +30,11 @@ class NtpService(Service):
             ntptime.host = host
             ntptime.NTP_DELTA = self.config.get("ntp_delta", 3155673600)
 
+    async def initialize(self):
+
         # Pausing is necessary to wait for a Wi‑Fi connection to become available.
         # The application must call resume() after connecting to the network.
         self.pause()
-
-    async def initialize(self):
 
         return True
 
