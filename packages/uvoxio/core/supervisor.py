@@ -249,7 +249,6 @@ class Supervisor:
                             item["next_start"] = time.ticks_add(now, 1000)
                             self.logger("Service stopped; restart scheduled: " + name)
 
-            # В каждый момент времени инициализируется не более одного сервиса.
             if self._startup_name is not None:
                 self._settle_startup(now)
             else:
