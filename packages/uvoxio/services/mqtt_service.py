@@ -42,7 +42,7 @@ class MQTTService(Service):
             debug=self.debug
         )
 
-        self._state = None
+        self._connection_state = None
 
     def _mqtt_config(self):
         return {
@@ -102,9 +102,9 @@ class MQTTService(Service):
     async def step(self):
 
         state = not self._mqtt.is_conn_issue()
-        if state != self._state:
+        if state != self._connection_state:
             self._send_event(self.bus.EVT_MQTT_CONNECTED, state)
-            self._state = state
+            self._connection_state = state
 
 
     def _send_event(self, event, data):
