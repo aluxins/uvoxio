@@ -103,3 +103,15 @@ def print_heap(label):
             "Heap %d: total=%d free=%d largest=%d min=%d"
             % (index, total, free, largest, minimum)
         )
+
+def deep_update(d1, d2):
+    """
+    Объединение двух словарей.
+    Обновляется первый словарь.
+    """
+    for k, v in d2.items():
+        if k in d1 and isinstance(d1[k], dict) and isinstance(v, dict):
+            deep_update(d1[k], v)
+        else:
+            d1[k] = v
+    return d1
