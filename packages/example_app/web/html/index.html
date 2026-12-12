@@ -1,6 +1,6 @@
   <div class="card">
     <div class="logo"></div>
-    <h2>Добро пожаловать в панель управления устройством.</h2>
+    <h2>Welcome to the device control panel.</h2>
   </div>
 
   <div class="card">
@@ -9,31 +9,36 @@
         <svg class="icon">
           <use xlink:href="sprite.svg#f2"></use>
         </svg>
-        Настройка WiFi
+        Wi-Fi Setup
       </a>
       <a href="/settings">
         <svg class="icon">
           <use xlink:href="sprite.svg#f3"></use>
         </svg>
-        Настройки
+        Settings
       </a>
-      <a href="/keys">
+      <a href="/zigbee">
         <svg class="icon">
           <use xlink:href="sprite.svg#f4"></use>
         </svg>
-        Доступ
+        Zigbee
       </a>
       <a href="/security">
         <svg class="icon">
           <use xlink:href="sprite.svg#f5"></use>
         </svg>
-        Безопасность
+        Security
       </a>
     </nav>
   </div>
 
   <div class="card">
-    <h1>Информация</h1>
-      <div id="index_info">
+    <div id="index_info" class="info">
+      <div class="info-item">
+        <span class="info-label"><h1>Information</h1></span>
+        <span class="info-value">
+          <a onclick="window.location.href = window.location.href" style="cursor:pointer">update</a>
+        </span>
       </div>
+    </div>
   </div>

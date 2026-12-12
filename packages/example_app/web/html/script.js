@@ -64,12 +64,12 @@ eventSource.addEventListener("status", (event) => {
             }
         }
 
-        if (key === "card_uid") {
+        /*if (key === "card_uid") {
             handler_card(data[key]);
-        }
+        }*/
     }
 });
-
+/*
 function handler_card(card) {
     const input = document.querySelector('#key');
     const item = document.getElementById(card);
@@ -85,7 +85,7 @@ function handler_card(card) {
         item.classList.add('key_select')
     }
 }
-
+*/
 
 /*
     Init Data functions.
@@ -98,13 +98,13 @@ function initSecurityData() {
         let message = '';
         switch (validate[0]) {
             case 'invalid-old':
-                message = 'Введен неверный старый пароль.';
+                message = 'The old password entered is incorrect.';
                 break;
             case 'invalid-new':
-                message = 'Повтор нового пароля введён неверно.';
+                message = 'The new password was not entered correctly in the confirmation field.';
                 break;
             case 'ok':
-                message = 'Пароль успешно изменен.';
+                message = 'Password successfully changed.';
                 break;
             default:
                 message = '';
@@ -138,17 +138,9 @@ function initIndexData() {
     for (const key in info) {
         const div = document.createElement('div');
         div.className = 'info-item';
-        div.innerHTML = key + ': ' + info[key];
+        div.innerHTML = '<span class="info-label">' + key + '</span>\n<span class="info-value">' + info[key] + '</span>';
         out.appendChild(div);
     }
-}
-
-// data: {sensor_value}
-function initSensorData() {
-    let sensor = document.getElementById('sensor');
-    sensor.value = sensor_value;
-    let sensor_output = document.getElementById('valueOutput');
-    sensor_output.value = sensor_value / 10;
 }
 
 function initSettingsData() {
@@ -173,10 +165,6 @@ if (document.getElementById('security_update')) {
 
 if (document.getElementById('index_info')) {
     window.addEventListener('load', initIndexData);
-}
-
-if (document.getElementById('sensor')) {
-    window.addEventListener('load', initSensorData);
 }
 
 if (document.getElementById('settings')) {
