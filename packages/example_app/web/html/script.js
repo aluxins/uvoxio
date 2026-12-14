@@ -6,8 +6,8 @@ const eventSource = new EventSource('/events');
 
 const statusConfig = {
     "wifi_rssi": {
-        title: "WIFI",
-        format: v => v + " dBm"
+        title: "RSSI",
+        format: v => parseInt(v) + " dBm"
     },
     ram_percent: {
         title: "RAM",
@@ -23,13 +23,13 @@ const statusConfig = {
             return `${d ? d + 'd ' : ''}${h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + 's'}`;
         }
     },
-    card_uid: {
-        title: "CARD",
-        format: v => v !== null ? "🟢" : "⚪"
+    "WiFi connection": {
+        title: "WIFI",
+        format: v => v !== false ? "🟢" : "⚪"
     },
-    distance: {
-        title: "RADAR",
-        format: v => (v / 100) + " m"
+    "MQTT connection": {
+        title: "MQTT",
+        format: v => v !== false ? "🟢" : "⚪"
     }
 };
 
@@ -154,6 +154,89 @@ function initSettingsData() {
     });
 }
 
+function renderZigbeeDevices() {
+    const container = document.getElementById('zigbee_devices');
+    container.innerHTML = '';
+
+    if (typeof zigbee_devices !== 'undefined' && zigbee_devices !== null) {
+        for (const [id, device] of Object.entries(zigbee_devices)) {
+            const card = document.createElement('div');
+            card.className = 'zigbee-device';
+
+            const features = [...(device.features || [])].join(', ');
+            const attributes = Object.keys(device.state || {}).length;
+
+            const state = Object.entries(device.state || {})
+                .map(([key, value]) => `${key}: ${value}`)
+                .join(' | ');
+
+            card.innerHTML = `
+            <div class="zigbee-device-header">
+                <strong>Device #${id}</strong>
+                <span>Short address: ${device.short_addr}</span>
+            </div>
+
+            <div class="zigbee-device-info">
+                <div>
+                    <span>Features</span>
+                    <span>${features || '—'}</span>
+                </div>
+                <div>
+                    <span>Attributes</span>
+                    <span>${attributes}</span>
+                </div>
+                <div class="zigbee-device-state">
+                    <span>State</span>
+                    <span>${state || '—'}</span>
+                </div>
+            </div>
+            `;
+
+            container.appendChild(card);
+        }
+    }
+}
+
+function renderZigbeeLogs() {
+    const container = document.getElementById('zigbee_logs');
+
+    container.innerHTML = `
+        <div class="zigbee-log-header">
+            <span>ID</span>
+            <span>SIGNAL</span>
+            <span>STATUS</span>
+        </div>
+    `;
+
+    if (typeof zigbee_logs !== 'undefined' && zigbee_logs !== null) {
+        for (const log of zigbee_logs) {
+            const row = document.createElement('div');
+            row.className = 'zigbee-log-item';
+
+            const statusClass = log.status === 0
+                ? 'status-ok'
+                : 'status-error';
+
+            row.innerHTML = `
+            <span class="log-id">${log.id}</span>
+            <span class="log-signal">${log["SIGNAL:"]}</span>
+            <span class="log-status ${statusClass}">
+                ${log.status}
+            </span>
+        `;
+
+            container.appendChild(row);
+        }
+    }
+}
+
+if (document.getElementById('zigbee_devices')) {
+    window.addEventListener('load', renderZigbeeDevices);
+}
+
+if (document.getElementById('zigbee_logs')) {
+    window.addEventListener('load', renderZigbeeLogs);
+}
 
 if (document.getElementById('security')) {
     window.addEventListener('load', initSecurityData);
