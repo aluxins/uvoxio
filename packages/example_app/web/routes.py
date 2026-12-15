@@ -1,40 +1,23 @@
-import gc
 import time
 import uasyncio as asyncio
 import json
 
 from uvoxio.core.helpers import hash_sha256
 from uvoxio.lib.aioweb import parse_qs, EventSource
+from uvoxio.lib.routes import Routes as BaseRoutes
 
 
-class Routes:
+class Routes(BaseRoutes):
 
-    MIME_TYPES = {
-        ".html": "text/html",
-        ".css": "text/css",
-        ".js": "application/javascript",
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".ico": "image/x-icon",
-        ".svg": "image/svg+xml",
-        ".webp": "image/webp",
-    }
+    def __init__(self, **kwargs):
 
-    def __init__(self, client, settings, bus, health_handler, get_params_handler, sse_config, path_html="", debug=False):
-        self._client = client
-        self._settings = settings
-        self._bus = bus
-        self._health = health_handler
-        self._get_params = get_params_handler
-        self._sse_config = sse_config
-        self._path_html = path_html
-        self._debug = debug
+        super().__init__(**kwargs)
 
         self._board_data = {"info": {k: None for k in [
-            "IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "Radar version", "MQTT connection",
+            "IP-address", "Platform", "Chip Frequency", "Device ID", "Version", "MQTT connection",
             "WiFi connection"
         ]}}
-        self._events_list = {k: None for k in ["card_uid", "distance", "wifi_rssi", "uptime", "ram_percent"]}
+        self._events_list = {k: None for k in ["WiFi connection", "MQTT connection", "wifi_rssi", "uptime", "ram_percent"]}
 
         # Активное SSE-соединения.
         self._sse_client = None
@@ -42,78 +25,65 @@ class Routes:
 
         self._fs_lock = asyncio.Lock()
 
-        self._status_interval = self._sse_config.get("status_interval", 30) * 1000
-        self._profiler_interval = self._sse_config.get("profiler_interval", 300) * 1000
+        sse_config = self._config.get("web_server").get("sse", {})
+        self._status_interval = sse_config.get("status_interval", 30) * 1000
+        self._profiler_interval = sse_config.get("profiler_interval", 300) * 1000
 
-    async def __web_page(self, r, w, events=True, path='index.html', data=None):
+    async def _web_page(self, r, w, events=True, path='index.html', data=None):
         """
         Конструктор web-страницы.
         """
 
         try:
-            await self.__send_200(w, events, path, data)
+            await self._send_200(w, events, path, data)
             return True
         except Exception as e:
             if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
             return False
 
-    async def __send_200(self, w, events, path, data):
+    async def _send_200(self, w, events, path, data):
+
         ext = '.' + path.split(".")[-1]
         content_type = self.MIME_TYPES.get(ext, "text/plain")
 
         w.write(b'HTTP/1.1 200 OK\r\n')
+        w.write(b'Connection: close\r\n')
         w.write(b'Content-Type: ' + content_type.encode() + b'; charset=utf-8\r\n')
 
         if ext != '.html':
-            w.write(b'Cache-Control: public, max-age=31536000, immutable\r\n') # кеширование статики.
+            w.write(b'Cache-Control: public, max-age=31536000, immutable\r\n')
         else:
             w.write(b'Cache-Control: no-cache, no-store\r\n')
 
         w.write(b'\r\n')
 
-        if ext == '.html':
-            await self.__page_wrapper(w, events, path, data)
-        else:
-            await self.__read_file(w, self._path_html + '/' + path)
-        return
-
-    async def __page_wrapper(self, w, events, path, data):
         async with self._fs_lock:
-            await self.__read_file(w, self._path_html + '/' + 'header.html')
-            if path != 'index.html':
-                await self.__read_file(w, self._path_html + '/' + 'menu.html')
-            if data:
-                for key in data:
-                    value = json.dumps(data[key])
-                    w.write(f'<script>const {key} = {value};</script>\r\n'.encode())
-            await self.__read_file(w, self._path_html + '/' + path)
-            if events:
-                await self.__read_file(w, self._path_html + '/' + 'status_bar.html')
-            await self.__read_file(w, self._path_html + '/' + 'footer.html')
+            if ext == '.html':
+                await self._page_wrapper(w, events, path, data)
+            else:
+                await self._read_file(
+                    w,
+                    self._path_html + '/' + path
+                )
 
-    async def __read_file(self, w, path):
-        try:
-            with open(path, "rb") as f:
-                while True:
-                    chunk = f.read(32)  # Маленький размер для снижения пиковой нагрузки
-                    if not chunk:
-                        break
-                    w.write(chunk)
-                    chunk = None
-
-                    await asyncio.sleep_ms(1)
-
-                gc.collect()
-                f.close()
-
-        except OSError:
-            w.write(b'File not found: ' + path)
+    async def _page_wrapper(self, w, events, path, data):
+        await self._read_file(w, self._path_html + '/' + 'header.html')
+        if path != 'index.html':
+            await self._read_file(w, self._path_html + '/' + 'menu.html')
+        if data:
+            for key in data:
+                value = json.dumps(data[key])
+                w.write(f'<script>const {key} = {value};</script>\r\n'.encode())
+        await self._read_file(w, self._path_html + '/' + path)
+        if events:
+            await self._read_file(w, self._path_html + '/' + 'status_bar.html')
+        await self._read_file(w, self._path_html + '/' + 'footer.html')
 
     # -------------------------
     # Обработчик маршрутов
     # -------------------------
     async def setup(self):
-        web_page = self.__web_page
+        web_page = self._web_page
 
         # Начальная страница.
         @self._client.route('/', auth=True)
@@ -123,28 +93,29 @@ class Routes:
             if self._debug: print(r.method, r.headers, r.path, r.query)
             await w.drain()
 
-        # Изменение дистанции сенсора.
-        @self._client.route('/sensor', auth=True)
+        # Zigbee devices.
+        @self._client.route('/zigbee', auth=True)
         async def handler(r, w):
-            await web_page(r, w, path='sensor.html', data={'sensor_value': self._get_params('Radar distance')})
-            await w.drain()
+            data = {}
 
-        # Сохранение значения дистанции сенсора.
-        @self._client.route('/sensor', methods=['POST'], auth=True)
-        async def handler(r, w):
-            body = await r.read(1024)
-            form = parse_qs(body.decode())
-            level = int(form.get('level'))
-            if 7 <= level <= 100:
-                self._bus.push(self._bus.EVT_SET_RADAR_DISTANCE, level)
-            await web_page(r, w, events=False, path='sensor_update.html')
+            signal = self._get_params('Zigbee Signal')
+            if signal:
+                data['zigbee_logs'] = signal()
+
+            devices = self._get_params('Zigbee Devices')
+            if devices:
+                list_devices = devices()
+                for device in list_devices.values():
+                    device["features"] = list(device["features"])
+                data['zigbee_devices'] = list_devices
+
+            await web_page(r, w, path='zigbee.html', data=data)
             await w.drain()
 
         # Настройки.
         @self._client.route('/settings', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='settings.html', data={
-                'sensor_value': self._get_params('Radar distance'),
                 'mqtt_server': self._settings.get('mqtt_server'),
                 'mqtt_port': self._settings.get('mqtt_port'),
                 'mqtt_username': self._settings.get('mqtt_username'),
@@ -165,14 +136,14 @@ class Routes:
             await web_page(r, w, events=False, path='settings_update.html')
             await w.drain()
 
-        # Сканирование сетей WiFi.
+        # Сканирование сетей Wi-Fi.
         @self._client.route('/wifi', auth=True)
         async def handler(r, w):
             ssids = self._get_params("WiFi scan")
             await web_page(r, w, path='wifi.html', data={'ssids': await ssids()})
             await w.drain()
 
-        # Сохранение сети WiFi.
+        # Сохранение сети Wi-Fi.
         @self._client.route('/wifi', methods=['POST'], auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='wifi_update.html')
@@ -183,33 +154,6 @@ class Routes:
             if ssid and password:
                 connect = self._get_params("WiFi connect")
                 await connect(ssid, password)
-            await w.drain()
-
-        # Доступ (ключи).
-        @self._client.route('/keys', auth=True)
-        async def handler(r, w):
-            await web_page(r, w, path='keys.html', data={'keys': self._settings.get("KEYS") if not None else "null"})
-            await w.drain()
-
-        # Сохранение ключа.
-        @self._client.route('/keys', methods=['POST'], auth=True)
-        async def handler(r, w):
-            body = await r.read(1024)
-            form = parse_qs(body.decode())
-            key = form.get('key')
-            if key:
-                self._settings.set("KEYS", key)
-            await web_page(r, w, events=False, path='keys_update.html')
-            await w.drain()
-
-        # Удаление ключа.
-        @self._client.route('/key_remove', methods=['POST'], auth=True)
-        async def handler(r, w):
-            body = await r.read(1024)
-            form = parse_qs(body.decode())
-            key = form.get('key')
-            self._settings.delete_item("KEYS", key)
-            await web_page(r, w, events=False, path='keys_update.html')
             await w.drain()
 
         # Безопасность.

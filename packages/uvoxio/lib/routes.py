@@ -26,9 +26,16 @@ class Routes:
         self._debug = debug
 
         # Reading a file in blocks.
-        self._reading_block_size = 64
+        self._reading_block_size = 256
 
-    async def __read_file(self, w, path):
+    def _get_params(self, name=None, default=None):
+
+        if name:
+            return self._params.get(name, default)
+        return self._params.all()
+
+    async def _read_file(self, w, path):
+
         try:
             with open(path, "rb") as f:
                 while True:
@@ -38,13 +45,37 @@ class Routes:
                     w.write(chunk)
                     chunk = None
 
+                    await w.drain()
                     await asyncio.sleep_ms(1)
-
-                gc.collect()
-                f.close()
 
         except OSError:
             w.write(b'File not found: ' + path)
+
+        finally:
+            if f is not None:
+                f.close()
+                gc.collect()
+
+    async def _web_page(self, r, w, body):
+        """
+        Конструктор web-страницы.
+        """
+
+        try:
+            content_type = self.MIME_TYPES.get(".html")
+            w.write(b'HTTP/1.1 200 OK\r\n')
+            w.write(b'Connection: close\r\n')
+            w.write(b'Content-Type: ' + content_type.encode() + b'; charset=utf-8\r\n')
+            w.write(b'Cache-Control: no-cache, no-store\r\n')
+            w.write(b'\r\n')
+            w.write(b'<html>\n<body>\n<pre>\n')
+            w.write(body.encode())
+            w.write(b'\n</pre>\n</body>\n</html>')
+            await w.drain()
+            return True
+        except Exception as e:
+            if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
+            return False
 
     # -------------------------
     # Обработчик маршрутов
@@ -54,17 +85,12 @@ class Routes:
         # Index page.
         @self._client.route('/')
         async def handler(r, w):
-            w.write(b'<html>\n<body>\n<pre>\nIndex page.\nGo to the '
-                    b'<a href="/auth">Authentication page</a>.'
-                    b'\nUptime ' +  str(self._health().get("uptime", 0)).encode() +
-                    b' s.</pre>\n</body>\n</html>')
+            await self._web_page(r, w, (f'Uptime {str(self._health().get("uptime", 0))}.\n' +
+                                     'Go to the <a href="/auth">Authentication page.</a>'))
             if self._debug: print(r.method, r.headers, r.path, r.query)
-            await w.drain()
+
 
         # Authentication page.
         @self._client.route('/auth', auth=True)
         async def handler(r, w):
-            w.write(b'<html><body>Authentication page. Go to the '
-                    b'<a href="/">Index page</a>.</body></html>')
-            if self._debug: print(r.method, r.headers, r.path, r.query)
-            await w.drain()
+            await self._web_page(r, w, f'Authentication page.\nGo to the <a href="/">Index page</a>')
