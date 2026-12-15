@@ -1,308 +1,307 @@
-from time import time, mktime, localtime
-from machine import freq, reset, Timer
+from time import time, mktime, localtime, ticks_ms, ticks_diff
+from machine import freq
 from sys import platform
 
-from uvoxio.core.queues.event import Event
-from uvoxio.core.queues.mqtt_message import MQTTMessage
+from uvoxio.core.queues.messages.event import Event
+from uvoxio.core.queues.messages.message import Message
+from uvoxio.core.queues.messages.zigbee_attributes import ZigbeeAttributes
+from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
 from uvoxio.core.service import Service, ServiceState
 
-unix_offset = 946684800
-
-def unix_time():
-    """Текущее время в Unix Time."""
-    return time() + unix_offset
-
-
-def from_unix(unix_ts):
-    """Unix Time -> datetime tuple."""
-    return localtime(
-        unix_ts - unix_offset
-    )
-
-
-def to_unix(dt):
-    """datetime tuple -> Unix Time."""
-    return (
-            mktime(dt)
-            + unix_offset
-    )
 
 class APPService(Service):
 
     SLEEP = 10
 
-    DEPENDS = (
-        "WiFiService", "BlinkyService"
-    )
+    DEPENDS = [
+        "WiFiService",
+        "BlinkyService",
+        "WebService",
+        "MQTTService",
+        "NtpService",
+    ]
 
     COORDINATOR = True
 
+    UNIX_OFFSET = 946684800
+    PING_INTERVAL = 60_000
+
+    MQTT_SETTINGS = (
+        "mqtt_server",
+        "mqtt_port",
+        "mqtt_password",
+        "mqtt_username",
+        "mqtt_keepalive",
+    )
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.blinky = None
 
-        self.message = MQTTMessage()
+        self.wifi_service = None
+        self.blinky = None
+        self.web_service = None
+        self.mqtt_service = None
+        self.ntp_service = None
+        self.zigbee = None
 
         self.event = Event()
+        self.mqtt_message = MQTTMessage()
 
-        self.mqtt_msg = {
-            "uid": "0" * 10,
-            "alarm": "off",
-            "timestamp": unix_time(),
-            "priority": False
+        self._mqtt_payload = {
+            "timestamp": 0,
+            "data": None,
         }
+        self._ping_data = {"uptime": 0}
+        self._zigbee_data = None
 
+        self.zigbee_msg = None
+        self.zigbee_attributes = None
+
+        self._device_id = "device"
+        self._last_ping = ticks_ms()
         self.check = False
 
-        self._test = 0
+        self.parameter_init()
+
+    async def initialize(self):
+        self.wifi_service = self.service("WiFiService")
+        self.blinky = self.service("BlinkyService")
+        self.web_service = self.service("WebService")
+        self.mqtt_service = self.service("MQTTService")
+        self.ntp_service = self.service("NtpService")
+        self.zigbee = self.service("ZigbeeService")
+
+        if self.zigbee:
+            self.zigbee_msg = Message()
+            self.zigbee_attributes = ZigbeeAttributes()
+            self._zigbee_data = {
+                "ep": None,
+                "attr": None,
+                "cluster": None,
+                "src": None,
+                "value": None,
+            }
+            self.parameter_init_zigbee()
+
+        return True
 
     def parameter_init(self):
-        """Инициализация параметров времени выполнения."""
-
         parameters = {
-            'IP-address': "",
-            'Version': self.config.get("version"),
-            'Platform': platform,
-            "Chip Frequency": f"{freq() // 1_000_000}MHz",
+            "IP-address": "",
+            "Version": self.config.get("version"),
+            "Platform": platform,
+            "Chip Frequency": "%dMHz" % (freq() // 1_000_000),
             "WiFi connection": False,
             "WiFi rssi": 0,
             "WiFi scan": self.wifi_scan_handler,
             "WiFi connect": self.wifi_connect_handler,
             "MQTT connection": False,
-            "Radar version": "",
-            "Radar serial": "",
-            "Radar distance": 0,
-            "distance": 0,
-            "card_uid": None,
-            "card_time": 0,
-            "card_hold": 0,
             "Profiler report": None,
             "serve": None,
-            "alarm": False,
-            "alarm_time": 0
         }
-
         self._parameters_set(parameters)
 
-    def _parameters_set(self, parameters: dict):
-        for key, value in parameters.items():
-            if not self.params.exists(key):
-                self.params.set(key, value)
+    def parameter_init_zigbee(self):
+        self._parameters_set({
+            "Zigbee Signal": self.zigbee.get_signals_info,
+            "Zigbee Devices": self.zigbee.get_list_devices,
+        })
 
-    def create_mqtt_msg(self, uid, alarm, priority):
-        self.mqtt_msg["uid"] = uid
-        self.mqtt_msg["alarm"] = alarm
-        self.mqtt_msg["timestamp"] = unix_time()
-        self.mqtt_msg["priority"] = priority
-        return self.mqtt_msg
+    def _parameters_set(self, parameters):
+        for key, value in parameters.items():
+            self.params.set(key, value)
 
     async def check_initialize(self):
-        """Проверка инициализации при запуске."""
-        if self.debug: print('Init check: start.')
-        for k in ['Radar distance', 'distance']:
-            if not self.params.get(k):
-                if self.debug: print('Init error:', k)
-                # reset()
-                pass
-        if self.debug: print('Init check: OK.')
+        if self.debug:
+            print("Init check: start.")
+
+        for key in ("Version", "Platform"):
+            if not self.params.get(key) and self.debug:
+                print("Init error:", key)
+
         profiler_reset = self.profiler.reset()
-        if self.debug: print('Status reset profiler report: ', profiler_reset)
-        return True
 
-    async def initialize(self):
-
-        self.blinky = self.service("BlinkyService")
-        self.parameter_init()
+        if self.debug:
+            print("Status reset profiler report:", profiler_reset)
+            print("Init check: OK.")
 
         return True
 
-    async def wifi_scan_handler(self, ssid=None, password=None):
+    async def mqtt_push(self, topic, data, retain=False, qos=1):
+        if self.mqtt_service is None:
+            return False
 
-        return sorted(ssid.decode('utf-8') for ssid, *_ in await self.service("WiFiService").scan())
+        self._mqtt_payload["timestamp"] = self.unix_time()
+        self._mqtt_payload["data"] = data
+
+        self.mqtt_message.set(
+            topic=self._device_id + "/" + topic,
+            payload=self._mqtt_payload,
+            retain=retain,
+            qos=qos,
+        )
+
+        return await self.mqtt_service.push(self.mqtt_message)
+
+    async def wifi_scan_handler(self):
+        wifi = self.service("WiFiService")
+
+        if wifi is None or not wifi.ready:
+            return []
+
+        networks = await wifi.scan()
+        return sorted(item[0].decode("utf-8") for item in networks)
 
     async def wifi_connect_handler(self, ssid, password=None):
-
-        # Если новое соединение не успешно, подключаемся к старому соединению.
-        if not await self.service("WiFiService").connect(ssid, password):
-            await self.service("WiFiService").connect()
+        if self.wifi_service is None:
             return False
-        else:
-            # Нужно сохранить данные нового соединения.
-            self.settings.set("STA_SSID", ssid)
-            self.settings.set("STA_PASSWORD", password)
-            return True
+
+        if not await self.wifi_service.connect(ssid, password):
+            await self.wifi_service.connect()
+            return False
+
+        self.settings.set("STA_SSID", ssid)
+        self.settings.set("STA_PASSWORD", password)
+        return True
 
     async def step(self):
-
         if not self.check and self.uptime >= self.config.get("check"):
-
             self.check = await self.check_initialize()
 
-        # Для сброса прочитанной карты.
-        if self.params.get("card_time") and time() - self.params.get("card_time") >= 2:
-            self.params.set("card_uid", None)
-            self.params.set("card_time", 0)
-            self.params.set("card_hold", 0)
-            self.blinky.disable("card_reader")
-            self.blinky.disable("alarm_toggle")
-            self.blinky.disable("card_not_found")
-
-        # Переключение снятие/постановки режима охраны.
-        if self.params.get("card_uid"):
-            if self.params.get("card_uid") in self.settings.get("KEYS"):
-
-                # Alarm off.
-                if self.params.get("alarm") and time() - self.params.get("alarm_time") >= 30:
-                    self.params.set("alarm", False)
-                    self.blinky.enable("alarm_toggle")
-                    self.message.set(
-                        "device/card",
-                        {"timestamp": time() + 946684800, "card": self.params.get("card_uid"), "type": "off"},
-                        retain=False,
-                        qos=1,
-                        priority=True
-                    )
-                    await self.service("MQTTService").push(self.message)
-                    print("Alarm OFF")
-
-                # Alarm on.
-                if not self.params.get("alarm") and time() - self.params.get("card_hold") >= 5:
-                    self.params.set("alarm", True)
-                    self.params.set("alarm_time", time())
-                    self.blinky.enable("alarm_toggle")
-                    self.message.set(
-                        "device/card",
-                        {"timestamp": time() + 946684800, "card": self.params.get("card_uid"), "type": "on"},
-                        retain=False,
-                        qos=1,
-                        priority=True
-                    )
-                    await self.service("MQTTService").push(self.message)
-                    print("Alarm ON", time() - self.params.get("card_hold"))
-
-                self.blinky.enable("card_reader")
-
-            elif time() - self.params.get("card_hold") <= 1:
-                self.blinky.enable("card_not_found")
-
-        # Обработка событий.
         if self.bus.pop(self.event):
+            await self._handle_event(self.event.id, self.event.data)
 
-            event_id = self.event.id
-            data = self.event.data
+        await self._handle_zigbee()
 
-            if event_id == self.bus.EVT_SECURITY_PASSWORD:
-                self.service("HTTPService").auth.upd_password(data)
-                print("EVT_SECURITY_PASSWORD:", data)
+        if ticks_diff(ticks_ms(), self._last_ping) >= self.PING_INTERVAL:
+            await self._publish_ping()
 
-            if event_id == self.bus.EVT_CARD_IN:
-                if self.debug: print("CARD:", data)
-                if self.params.get("card_uid") != data:
-                    self.params.set("card_hold", time())
-                self.params.set("card_uid", data)
-                self.params.set("card_time", time())
+    async def _handle_event(self, event_id, data):
+        if event_id == self.bus.EVT_SECURITY_PASSWORD:
+            if self.web_service:
+                self.web_service.auth.upd_password(data)
+            print("EVT_SECURITY_PASSWORD:", data)
 
-            if event_id == self.bus.EVT_WIFI_CONNECT:
+        elif event_id == self.bus.EVT_WIFI_CONNECT:
+            self._handle_wifi_connection(data)
 
-                self.params.set("WiFi connection", data)
-                self.service("MQTTService").network_status(data)
+        elif event_id == self.bus.EVT_WIFI_RSSI:
+            self.params.set("WiFi rssi", data)
 
-                if data:
-                    self.blinky.enable("wifi_connect")
-                    self.blinky.disable("wifi_at_mode")
+        elif event_id == self.bus.EVT_IP:
+            self.params.set("IP-address", data)
+            print("IP", data)
 
-                    if self.service("NtpService").state == ServiceState.PAUSED:
-                        self.service("NtpService").resume()
+        elif event_id == self.bus.EVT_MQTT_IN:
+            topic, payload, retained, qos = data
+            print("MQTT", topic, payload, retained, qos)
 
-                else:
-                    self.blinky.enable("wifi_at_mode")
-                    self.blinky.disable("wifi_connect")
+        elif event_id == self.bus.EVT_MQTT_CONNECTED:
+            self._handle_mqtt_connection(data)
 
-                    if self.service("NtpService").state == ServiceState.RUNNING:
-                        self.service("NtpService").pause()
+        elif event_id == self.bus.EVT_MQTT_PUBLISH_PID:
+            print("MQTT publish PID:", data)
 
-                print("WIFI CONNECTED", data)
+        elif event_id == self.bus.EVT_MQTT_PUBLISH_STATUS:
+            if data[1] == 1 and self.wifi_service:
+                self.wifi_service.ping_update()
+            print("MQTT publish status:", data)
 
-            if event_id == self.bus.EVT_WIFI_RSSI:
-                self.params.set("WiFi rssi", data)
+        elif event_id == self.bus.EVT_SET_SETTINGS:
+            await self._handle_settings(data)
 
-            if event_id == self.bus.EVT_IP:
-                self.params.set('IP-address', data)
-                print("IP", data)
+        elif event_id == self.bus.EVT_ZIGBEE_DEVICE_ADDED:
+            print("Zigbee device save/update:", data)
 
-            if event_id == self.bus.EVT_RUNTIME_DISTANCE:
-                self.params.set('distance', data)
+    def _handle_wifi_connection(self, connected):
+        self.params.set("WiFi connection", connected)
 
-            # Запись дистанции обнаружения в память радара LD2402.
-            if event_id == self.bus.EVT_SET_RADAR_DISTANCE:
-                try:
-                    if await self.service("RadarService").set_distance(data):
-                        self.params.set('Radar distance', data)
-                except Exception as e:
-                    print(e)
+        if self.mqtt_service:
+            self.mqtt_service.network_status(connected)
 
-            if event_id == self.bus.EVT_RADAR_VERSION:
-                self.params.set('Radar version', data)
-            if event_id == self.bus.EVT_RADAR_SERIAL:
-                self.params.set('Radar serial', data)
-            if event_id == self.bus.EVT_RADAR_DISTANCE:
-                self.params.set('Radar distance', data)
+        if connected:
+            if self.blinky:
+                self.blinky.enable("wifi_connect")
+                self.blinky.disable("wifi_at_mode")
 
-            if event_id == self.bus.EVT_PROFILER_REPORT:
-                self.params.set("Profiler report", data)
+            if self.ntp_service and self.ntp_service.state == ServiceState.PAUSED:
+                self.ntp_service.resume()
+        else:
+            if self.blinky:
+                self.blinky.enable("wifi_at_mode")
+                self.blinky.disable("wifi_connect")
 
-            if event_id == self.bus.EVT_MQTT_IN:
-                topic, payload, retained, qos = data
-                print("MQTT", topic, payload, retained, qos)
+            if self.ntp_service and self.ntp_service.state == ServiceState.RUNNING:
+                self.ntp_service.pause()
 
-            if event_id == self.bus.EVT_MQTT_CONNECTED:
-                if data:
-                    self.blinky.disable("mqtt_issue")
-                    self.params.set("MQTT connection", True)
-                else:
-                    self.blinky.enable("mqtt_issue")
-                    self.params.set("MQTT connection", False)
-                print("MQTT connected", data)
+        print("WIFI CONNECTED", connected)
 
-            """if event_id == self.bus.EVT_MQTT_DISCONNECTED:
-                print("MQTT disconnected")"""
+    def _handle_mqtt_connection(self, connected):
+        if connected:
+            if self.blinky:
+                self.blinky.disable("mqtt_issue")
+        else:
+            if self.blinky:
+                self.blinky.enable("mqtt_issue")
 
-            if event_id == self.bus.EVT_MQTT_PUBLISH_PID:
-                print("MQTT publish PID: ", data)
+        self.params.set("MQTT connection", bool(connected))
+        print("MQTT connected", connected)
 
-            if event_id == self.bus.EVT_MQTT_PUBLISH_STATUS:
+    async def _handle_settings(self, data):
+        if not isinstance(data, dict) or self.mqtt_service is None:
+            return
 
-                if data[1] == 1:
-                    self.service("WiFiService").ping_update()
-                print("MQTT publish status: ", data)
+        reconnect = False
 
-            if event_id == self.bus.EVT_SET_SETTINGS:
-                if type(data) is dict:
-                    mqtt_reconnect = False
-                    for elem in ['mqtt_server',
-                                 'mqtt_port',
-                                 'mqtt_password',
-                                 'mqtt_username',
-                                 'mqtt_keepalive']:
-                        if (data.get(elem) is not None and
-                                self.settings.set(elem, data.get(elem))):
-                            mqtt_reconnect = True
-                    if mqtt_reconnect:
-                        await self.service("MQTTService").reload_config()
+        for key in self.MQTT_SETTINGS:
+            value = data.get(key)
+            if value is not None and self.settings.set(key, value):
+                reconnect = True
 
+        if reconnect:
+            await self.mqtt_service.reload_config()
 
-        if self._test >= 10000:
-            self.message.set(
-                "device/ping",
-                {"timestamp": time() + 946684800, "ping": True, "queue": 0},
-                retain=False,
-                qos=1
-            )
-            await self.service("MQTTService").push(self.message)
+    async def _handle_zigbee(self):
+        if self.zigbee is None or not self.zigbee.ready:
+            return
 
-            self._test = 0
+        """if self.zigbee.queue_device_added_cb.pop(self.zigbee_msg):
+            devices = self.params.get("ZigBee Devices")
+            address = self.zigbee_msg.data.get("Short address:")
+            devices[address] = self.zigbee_msg
+            print("Zigbee device added", self.zigbee_msg)"""
 
-            self.params.set("Profiler report", self.profiler.report())
+        if self.zigbee.queue_attribute_cb.pop(self.zigbee_attributes):
+            data = self._zigbee_data
+            attributes = self.zigbee_attributes
 
+            data["ep"] = attributes.ep
+            data["attr"] = attributes.attr
+            data["cluster"] = attributes.cluster
+            data["src"] = attributes.src
+            data["value"] = attributes.value
 
-        self._test += self.SLEEP
+            await self.mqtt_push("zigbee", data)
+
+    async def _publish_ping(self):
+        self._ping_data["uptime"] = self.health.report()["uptime"]
+
+        await self.mqtt_push("ping", self._ping_data)
+
+        self.params.set("Profiler report", self.profiler.report())
+        self._last_ping = ticks_ms()
+
+        if self.zigbee:
+            print(self.params.get("ZigBee Devices"))
+
+    @staticmethod
+    def unix_time():
+        return time() + APPService.UNIX_OFFSET
+
+    @staticmethod
+    def from_unix(unix_ts):
+        return localtime(unix_ts - APPService.UNIX_OFFSET)
+
+    @staticmethod
+    def to_unix(dt):
+        return mktime(dt) + APPService.UNIX_OFFSET
