@@ -52,6 +52,7 @@ def _ticks_diff(a, b):
 class MockDevice:
     def __init__(self, short_addr=0x1C78):
         self.short_addr = int(short_addr) & 0xFFFF
+        self.ieee_addr = None
         self.features = ("humidity", "temperature")
 
     def endpoints(self):
@@ -63,7 +64,7 @@ class Coordinator:
 
     def __init__(
         self,
-        sensor_interval_ms=5000,
+        sensor_interval_ms=60_000,
         short_addr=0x1C78,
         temperature=25.00,
         humidity=60.00,
@@ -97,6 +98,9 @@ class Coordinator:
         self._attribute_cb = callback
 
     def on_device_added(self, callback):
+        self._device_added_cb = callback
+
+    def on_device_updated(self, callback):
         self._device_added_cb = callback
 
     def start(self, form_network=True):
@@ -176,3 +180,23 @@ class Coordinator:
         self._emit_attribute(0x0405, 0x0000, int(humidity * 100), 0x21)
         self._emit_attribute(0x0001, 0x0021, self.battery_percent * 2, 0x20)
         self._emit_attribute(0x0001, 0x0020, int(self.battery_voltage * 10), 0x20)
+
+    def save_registry(self, force=True):
+        pass
+
+    def load_registry(self):
+        return True
+
+    def list_devices(self):
+        return [
+            type('DynamicObject', (object,), {
+                "short_addr": 30114,
+                "state": {(1, 33): 160, (1029, 0): 5120, (1, 32): 28, (1026, 0): 2440},
+                "features": {'humidity', 'temperature'}
+            })(),
+            type('DynamicObject', (object,), {
+                "short_addr": 8805,
+                "state": {(1, 33): 160, (1029, 0): 4500, (1, 32): 28, (1026, 0): 2500},
+                "features": {'humidity', 'temperature'}
+            })(),
+        ]
