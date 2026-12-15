@@ -1,4 +1,8 @@
 import time
+
+from uvoxio.core.queues.messages.message import Message
+from uvoxio.core.queues.messages.zigbee_attributes import ZigbeeAttributes
+from uvoxio.core.queues.queue_ram import QueueRAM
 from uvoxio.core.service import Service
 from uvoxio.core.helpers import print_heap
 
@@ -6,6 +10,7 @@ try:
     import uzigbee
 except ImportError:
     import devtools.uzigbee_mock as uzigbee
+
 
 class ZigbeeService(Service):
     """
@@ -27,12 +32,21 @@ class ZigbeeService(Service):
         self._permit_open = False
         self._next_permit_try = 0
 
+        self.queue_signal_cb = None
+        self.queue_attribute_cb = None
+
+        self._message_signal_cb = Message()
+        self._message_attribute_cb = ZigbeeAttributes()
+
+        self._list_devices = {}
+
         if self.debug:
             print_heap("START init ZigbeeService")
 
     async def initialize(self):
         if self.coordinator is None:
             self.coordinator = uzigbee.Coordinator(
+                persistence_path="zigbee_devices.json",
                 network_mode="guided",
                 auto_channel_scan_wifi=False,
                 auto_channel_preferred=(15, 20, 25, 11),
@@ -53,9 +67,14 @@ class ZigbeeService(Service):
         if self.debug:
             print_heap("AFTER create uzigbee.Coordinator()")
 
+        # Creating queues.
+        self.queue_signal_cb = QueueRAM(Message, circular=True)
+        self.queue_attribute_cb = QueueRAM(ZigbeeAttributes, circular=True)
+
         self.coordinator.on_signal(self._signal_cb)
         self.coordinator.on_attribute(self._attribute_cb)
-        self.coordinator.on_device_added(self._device_added_cb)
+        self.coordinator.on_device_added(self._on_device_added)
+        self.coordinator.on_device_updated(self._on_device_updated)
 
         if self.debug:
             print_heap("BEFORE ZIGBEE START")
@@ -70,6 +89,17 @@ class ZigbeeService(Service):
 
         if self.debug:
             print_heap("AFTER ZIGBEE START")
+
+        # Восстанавливаем реестр
+        try:
+            result = self.coordinator.load_registry()
+            if self.debug:
+                print("Zigbee registry restored:", result)
+
+        except OSError:
+            if self.debug:
+                print("Zigbee: No saved registry")
+
         return True
 
     async def step(self):
@@ -97,9 +127,9 @@ class ZigbeeService(Service):
         Это callback для сигналов Zigbee-стека. Он вызывается, когда происходит какое-либо системное событие, связанное с работой Zigbee.
 
         Args:
-            signal_id: идентификатор события.
+            signal_id: идентификатор события
             status: результат операции или состояние её выполнения. Обычно 0 означает
-                успешное завершение, отрицательное значение — ошибку или особое состояние.
+                успешное завершение, отрицательное значение — ошибку или особое состояние
 
         Returns:
 
@@ -109,14 +139,21 @@ class ZigbeeService(Service):
         except Exception:
             name = "unknown"
 
-        print(
-            "SIGNAL:",
-            name,
-            "id=0x%02x" % int(signal_id),
-            "status=%d" % int(status)
+        data = {
+            "SIGNAL:": name,
+            "id": int(signal_id),
+            "status": int(status)
+        }
+
+        #print("\n", data)
+
+        self._message_signal_cb.set(data)
+
+        self.queue_signal_cb.push(
+            self._message_signal_cb
         )
 
-    def _device_added_cb(self, device):
+    def _on_device_added(self, device):
         """
         Этот callback вызывается, когда uZigbee добавляет обнаруженное устройство в свою базу устройств координатора.
 
@@ -126,10 +163,26 @@ class ZigbeeService(Service):
         Returns:
 
         """
-        print("\nDEVICE ADDED")
-        print("  Short address:", "0x%04x" % (device.short_addr & 0xFFFF))
-        print("  Features:", sorted(tuple(device.features)))
-        print("  Endpoints:", device.endpoints())
+
+        self._save_registry(device)
+
+    def _on_device_updated(self, device):
+
+        self._save_registry(device)
+
+    def _save_registry(self, device):
+
+        self.coordinator.save_registry(force=True)
+
+        self.bus.push(self.bus.EVT_ZIGBEE_DEVICE_ADDED, device.short_addr)
+
+        if self.debug:
+            print(
+                "Zigbee: save device:",
+                "short_addr =", device.short_addr,
+                "ieee_addr =", device.ieee_addr,
+                "features =", device.features
+            )
 
     def _attribute_cb(self, *event):
         """
@@ -161,14 +214,42 @@ class ZigbeeService(Service):
             print("ATTRIBUTE ERROR:", event)
             return
 
-        print(
-            "ATTRIBUTE:",
-            "src=%s" % (
-                "unknown" if source_short is None
+        self._message_attribute_cb.set(
+            ep=int(endpoint),
+            attr=int(attr_id),
+            cluster=int(cluster_id),
+            src=(
+                0x0000 if source_short is None
                 else "0x%04x" % (int(source_short) & 0xFFFF)
             ),
-            "ep=%d" % int(endpoint),
-            "cluster=0x%04x" % int(cluster_id),
-            "attr=0x%04x" % int(attr_id),
-            "value=%s" % str(value)
+            value=str(value)
         )
+
+        self.queue_attribute_cb.push(
+            self._message_attribute_cb
+        )
+
+        self.bus.push(self.bus.EVT_ZIGBEE_ATTRIBUTES, True)
+
+    def get_list_devices(self):
+
+        if self.coordinator:
+            for device in self.coordinator.list_devices():
+                self._list_devices[device.short_addr] = {
+                    "short_addr": device.short_addr,
+                    "state": device.state,
+                    "features": device.features,
+                }
+
+        return self._list_devices
+
+    def get_signals_info(self):
+
+        result = []
+
+        if self.queue_signal_cb:
+            for msg in self.queue_signal_cb:
+                if msg is not None:
+                    result.append(msg.data)
+
+        return result
