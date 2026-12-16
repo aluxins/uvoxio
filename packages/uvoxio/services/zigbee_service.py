@@ -32,6 +32,10 @@ class ZigbeeService(Service):
         self._permit_open = False
         self._next_permit_try = 0
 
+        self._permit_join_startup = self.config.get("permit_join_startup", True)
+        self._permit_duration = self.config.get("permit_join_duration_s", 255)
+        self._permit_auto_discover = self.config.get("permit_join_auto_discover", True)
+
         self.queue_signal_cb = None
         self.queue_attribute_cb = None
 
@@ -103,24 +107,58 @@ class ZigbeeService(Service):
         return True
 
     async def step(self):
-        now = time.ticks_ms()
 
-        if not self._permit_open and time.ticks_diff(now, self._next_permit_try) >= 0:
-            try:
-                self.coordinator.permit_join(255, auto_discover=True)
-                self._permit_open = True
-                if self.debug:
-                    print("Permit Join enabled for 255 seconds")
-            except Exception as exc:
-                if self.debug:
-                    print("Permit Join retry:", exc)
-                self._next_permit_try = time.ticks_add(now, 1000)
+        if not self._permit_open and self._permit_join_startup:
+            now = time.ticks_ms()
+
+            if time.ticks_diff(now, self._next_permit_try) >= 0:
+
+                if not self.enable_join():
+                    self._next_permit_try = time.ticks_add(now, 1000)
 
         try:
             self.coordinator.process_pending_discovery(max_items=4)
+
         except Exception as exc:
             if self.debug:
                 print("Discovery error:", exc)
+
+    def enable_join(self, duration_s=None):
+        """
+        Enable Zigbee network joining.
+
+        Args:
+            duration_s: Permit Join duration in seconds.
+                        None means use configured duration.
+
+        Returns:
+            bool: True if request was accepted by coordinator.
+        """
+
+        if self.coordinator is None:
+            return False
+
+        if duration_s is None:
+            duration_s = self._permit_duration
+
+        try:
+            self.coordinator.permit_join(duration_s, auto_discover=self._permit_auto_discover)
+
+            self._permit_open = True
+            self._next_permit_try = 0
+
+            if self.debug:
+                print(f"Zigbee Permit Join enabled: {duration_s} seconds")
+
+            return True
+
+        except Exception as exc:
+            self._permit_open = False
+
+            if self.debug:
+                print("Zigbee Permit Join error:", repr(exc))
+
+            return False
 
     def _signal_cb(self, signal_id, status):
         """

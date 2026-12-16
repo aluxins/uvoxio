@@ -5,7 +5,6 @@ from uvoxio.core.parameter_buffer import ParameterBuffer
 from uvoxio.core.supervisor import Supervisor
 from uvoxio.lib.secure_config import SecureConfig
 from example_app.app.config import CONFIG
-from example_app.web.routes import Routes
 
 gc.collect()
 print_heap("BOOT")
@@ -33,16 +32,26 @@ sup = Supervisor(
     debug=DEBUG
 )
 
+print("System profile:", sup.profile)
+
 # ---------------------------------------------------
 # Registration of services.
 # ---------------------------------------------------
 
 sup.register("uvoxio.services.zigbee_service.ZigbeeService")
 sup.register("uvoxio.services.wifi_service.WiFiService")
-sup.register("uvoxio.services.web_service.WebService", Routes)
+
+# Маршруты и aioweb загружаются только в профилях с WebService.
+if sup.service_enabled("WebService"):
+    from example_app.web.routes import Routes
+    sup.register("uvoxio.services.web_service.WebService", Routes)
+else:
+    sup.register("uvoxio.services.web_service.WebService")
+
 sup.register("uvoxio.services.mqtt_service.MQTTService")
 sup.register("uvoxio.services.blinky_service.BlinkyService")
 sup.register("uvoxio.services.ntp_service.NtpService")
+sup.register("uvoxio.services.button_service.ButtonService")
 sup.register("example_app.app.device_app.APPService")
 
 # ---------------------------------------------------

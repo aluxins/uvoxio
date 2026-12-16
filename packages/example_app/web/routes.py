@@ -136,6 +136,20 @@ class Routes(BaseRoutes):
             await web_page(r, w, events=False, path='settings_update.html')
             await w.drain()
 
+        # Изменение системного профиля.
+        @self._client.route('/system/profile', methods=['POST'], auth=True)
+        async def handler(r, w):
+            body = await r.read(128)
+            form = parse_qs(body.decode())
+            profile = form.get("profile")
+            allowed = ("configuration", "normal", "maintenance")
+
+            if profile in allowed:
+                self._bus.push(self._bus.EVT_PROFILE_REQUEST, profile)
+
+            await web_page(r, w,events=False, path='settings_update.html')
+            await w.drain()
+
         # Сканирование сетей Wi-Fi.
         @self._client.route('/wifi', auth=True)
         async def handler(r, w):

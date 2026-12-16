@@ -7,6 +7,71 @@ deep_update(
 
         "Debug": True,
 
+        # ---------------------------------------------------
+        # Профили запуска Supervisor.
+        # Сервисы, отсутствующие в списке, не импортируются и не создаются.
+        # ---------------------------------------------------
+
+        "System": {
+            "profile_key": "SYSTEM_PROFILE",
+            "default_profile": "configuration",
+            "profiles": {
+                "configuration": {
+                    "services": (
+                        "WiFiService",
+                        "WebService",
+                        "MQTTService",
+                        "BlinkyService",
+                        "NtpService",
+                        "ButtonService",
+                        "APPService",
+                    ),
+                    "service_config": {
+                        "WiFiService": {
+                            "ap_mode": 1,  # AP_MODE_ALWAYS
+                            "enable_timeout_control": True,
+                        }
+                    },
+                },
+
+                "normal": {
+                    "services": (
+                        "WiFiService",
+                        "ZigbeeService",
+                        "MQTTService",
+                        "BlinkyService",
+                        "NtpService",
+                        "ButtonService",
+                        "APPService",
+                    ),
+                    "service_config": {
+                        "WiFiService": {
+                            "ap_mode": 3,  # AP_MODE_DISABLED
+                            "enable_timeout_control": True,
+                        }
+                    },
+                },
+
+                "maintenance": {
+                    "services": (
+                        "WiFiService",
+                        "WebService",
+                        "MQTTService",
+                        "BlinkyService",
+                        "NtpService",
+                        "ButtonService",
+                        "APPService",
+                    ),
+                    "service_config": {
+                        "WiFiService": {
+                            "ap_mode": 2,  # AP_MODE_STARTUP
+                            "enable_timeout_control": True,
+                        }
+                    },
+                },
+            },
+        },
+
         "SecureConfig": {
             "salt": b'Secret',  # product salt
 
@@ -26,10 +91,14 @@ deep_update(
         "APPService": {
             "version": "1.0.1",
             "check": 60, # Проверка инициализации при запуске
+            "button_switch_ms": 3000,
+            "button_configuration_ms": 10000,
         },
 
         "ZigbeeService": {
-
+            "permit_join_startup": True,
+            "permit_join_duration_s": 255,
+            "permit_join_auto_discover": True,
         },
 
         "WebService": {
@@ -46,8 +115,8 @@ deep_update(
 
         "MQTTService": {
             "subs": [
-                [b"Uvoxio_" + device_id().encode() + b"/test/cmd", 0],
-                [b"Uvoxio_" + device_id().encode() + b"/ping", 1]
+                [b"Uvoxio_" + device_id().encode() + b"/configure", 1],
+                [b"Uvoxio_" + device_id().encode() + b"/ping", 0]
             ]
         },
 
@@ -63,6 +132,13 @@ deep_update(
             "inverse": False
         },
 
+        "ButtonService": {
+            "gpio_pin": 22,
+            "active_level": 0,
+            "pull": "up",
+            "debounce_ms": 50,
+        },
+
         "NtpService": {
 
         },
@@ -72,8 +148,8 @@ deep_update(
         # ---------------------------------------------------
 
         "bus": {
-            "EVT_SECURITY_PASSWORD": 10,
-            "EVT_SET_SETTINGS": 11,
+            "EVT_SECURITY_PASSWORD": 12,
+            "EVT_SET_SETTINGS": 13,
         }
 
     }

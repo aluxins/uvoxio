@@ -40,10 +40,38 @@ class Supervisor:
         params: ParameterBuffer,
         timeout=5000,
         debug=False,
-        auto_threshold=False
+        auto_threshold=False,
+        profile=None
     ):
         self._config = config
         self._settings = settings
+
+        # Профиль определяет набор сервисов, которые вообще будут
+        # импортированы и зарегистрированы.
+        system_config = self._config.get("System", {})
+        self._profiles = system_config.get("profiles", {})
+        self._profile_key = system_config.get("profile_key", "SYSTEM_PROFILE")
+        self._default_profile = system_config.get("default_profile", "configuration")
+
+        self.profile = profile or self._settings.get(
+            self._profile_key,
+            self._default_profile
+        )
+
+        self._profile_config = self._profiles.get(self.profile)
+        if self._profiles and self._profile_config is None:
+            raise ValueError("Unknown system profile: " + str(self.profile))
+
+        self._active_services = (
+            self._profile_config.get("services", ())
+            if self._profile_config is not None
+            else None
+        )
+        self._profile_service_config = (
+            self._profile_config.get("service_config", {})
+            if self._profile_config is not None
+            else {}
+        )
         self._params = params
         self._auto_threshold = auto_threshold
         self.debug = debug
@@ -90,22 +118,48 @@ class Supervisor:
 
         gc.threshold(self.GC_THRESHOLD)
 
+    def service_enabled(self, name):
+        """Проверить, разрешён ли сервис выбранным профилем."""
+        if self._active_services is None:
+            return True
+        return name in self._active_services
+
     def register(self, service, *args):
+        # Для строковой регистрации можно определить имя класса без импорта.
+        # Это позволяет не загружать, например, uzigbee в профилях без Zigbee.
         if isinstance(service, str):
+            class_name = service.rsplit(".", 1)[-1]
+            if not self.service_enabled(class_name):
+                if self.debug:
+                    print("Supervisor: service disabled by profile:", class_name)
+                return None
             service_class = self._load_service_class(service)
         else:
             service_class = service
+            class_name = service_class.__name__
+            if not self.service_enabled(class_name):
+                if self.debug:
+                    print("Supervisor: service disabled by profile:", class_name)
+                return None
 
         name = service_class.__name__
 
         if name in self.services:
             raise ValueError("Service already registered: " + name)
 
+        service_config = self._config.get(name, {})
+        overrides = self._profile_service_config.get(name)
+        if overrides:
+            # Не изменяем глобальную конфигурацию приложения.
+            merged_config = dict(service_config)
+            merged_config.update(overrides)
+            service_config = merged_config
+
         service = service_class(
             *args,
             bus=self._bus,
             profiler=self._profiler,
-            config=self._config.get(name, {}),
+            config=service_config,
             settings=self._settings,
             params=self._params,
             logger=self._logger,
@@ -120,6 +174,7 @@ class Supervisor:
 
         if service.COORDINATOR:
             service.service = self.service
+            service.supervisor = self
 
         self.services[name] = {
             "service": service,
@@ -148,13 +203,22 @@ class Supervisor:
         return getattr(module, class_name)
 
     def validate_dependencies(self):
-        """Проверить зависимости после регистрации всех сервисов."""
+        """Проверить обязательные и включённые необязательные зависимости."""
         for name, item in self.services.items():
-            for dep in item["service"].DEPENDS:
+            service = item["service"]
+
+            for dep in service.DEPENDS:
                 if dep not in self.services:
                     raise ValueError(
                         "Service '%s' depends on unregistered service '%s'"
                         % (name, dep)
+                    )
+
+            for dep in getattr(service, "OPTIONAL_DEPENDS", ()):
+                if self.service_enabled(dep) and dep not in self.services:
+                    raise ValueError(
+                        "Service '%s' has enabled optional dependency '%s' "
+                        "which was not registered" % (name, dep)
                     )
 
     def _dependencies_ready(self, service):
@@ -162,11 +226,34 @@ class Supervisor:
             item = self.services.get(dep)
             if item is None or not item["service"].ready:
                 return False
+
+        for dep in getattr(service, "OPTIONAL_DEPENDS", ()):
+            # Отключённые профилем необязательные зависимости не блокируют запуск.
+            if not self.service_enabled(dep):
+                continue
+            item = self.services.get(dep)
+            if item is None or not item["service"].ready:
+                return False
+
         return True
 
     def service(self, name):
         item = self.services.get(name)
         return item["service"] if item else None
+
+    def request_profile(self, profile):
+        """Сохранить новый профиль и запросить перезагрузку устройства."""
+        if profile not in self._profiles:
+            raise ValueError("Unknown system profile: " + str(profile))
+
+        if profile == self.profile:
+            return False
+
+        # SecureConfig.set() сохраняет изменение во flash сразу.
+        self._settings.set(self._profile_key, profile)
+        self.logger("System profile change: %s -> %s" % (self.profile, profile))
+        self._reboot = True
+        return True
 
     async def stop(self, name):
         item = self.services.get(name)
@@ -211,6 +298,7 @@ class Supervisor:
 
     async def run(self):
         self.validate_dependencies()
+        self.logger("Supervisor started with profile: " + str(self.profile))
 
         while True:
             now = time.ticks_ms()
@@ -407,9 +495,10 @@ class Supervisor:
             for name, item in self.services.items()
         )
         return (
-            "%s | Tasks: [%s] | Profiler: %s | RAM: %s"
+            "%s | Profile: %s | Tasks: [%s] | Profiler: %s | RAM: %s"
             % (
                 time.time(),
+                self.profile,
                 tasks,
                 self._profiler.report(),
                 self._profiler.get_samples()

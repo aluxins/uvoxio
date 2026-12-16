@@ -12,6 +12,7 @@ class Service:
 
     SLEEP = 0
     DEPENDS = []
+    OPTIONAL_DEPENDS = []
     AUTO_RESTART = True
     MAX_RESTARTS = 10
     COORDINATOR = False
@@ -32,6 +33,7 @@ class Service:
         debug=False
     ):
         self.service = None
+        self.supervisor = None
         self.bus = bus
         self.profiler = profiler
         self.config = config if config is not None else {}

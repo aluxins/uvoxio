@@ -27,6 +27,7 @@ CONFIG = {
             "mqtt_username": "",
             "mqtt_password": "",
             "mqtt_keepalive": 120,
+            "SYSTEM_PROFILE": "configuration",
         },
     },
 
@@ -82,6 +83,8 @@ CONFIG = {
         "EVT_MQTT_PUBLISH_STATUS":  7,
         "EVT_ZIGBEE_DEVICE_ADDED":  8,
         "EVT_ZIGBEE_ATTRIBUTES":    9,
+        "EVT_PROFILE_REQUEST":      10,
+        "EVT_BUTTON":               11,
     }
 
 }

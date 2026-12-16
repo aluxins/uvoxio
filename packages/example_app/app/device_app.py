@@ -7,19 +7,27 @@ from uvoxio.core.queues.messages.message import Message
 from uvoxio.core.queues.messages.zigbee_attributes import ZigbeeAttributes
 from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
 from uvoxio.core.service import Service, ServiceState
+from uvoxio.core.helpers import device_id
 
 
 class APPService(Service):
 
     SLEEP = 10
 
-    DEPENDS = [
+    # Wi-Fi и индикация необходимы приложению всегда.
+    DEPENDS = (
         "WiFiService",
         "BlinkyService",
+    )
+
+    # Набор остальных сервисов зависит от выбранного SystemProfile.
+    OPTIONAL_DEPENDS = (
         "WebService",
         "MQTTService",
         "NtpService",
-    ]
+        "ButtonService",
+        "ZigbeeService",
+    )
 
     COORDINATOR = True
 
@@ -42,6 +50,7 @@ class APPService(Service):
         self.web_service = None
         self.mqtt_service = None
         self.ntp_service = None
+        self.button_service = None
         self.zigbee = None
 
         self.event = Event()
@@ -69,6 +78,7 @@ class APPService(Service):
         self.web_service = self.service("WebService")
         self.mqtt_service = self.service("MQTTService")
         self.ntp_service = self.service("NtpService")
+        self.button_service = self.service("ButtonService")
         self.zigbee = self.service("ZigbeeService")
 
         if self.zigbee:
@@ -177,6 +187,7 @@ class APPService(Service):
             await self._publish_ping()
 
     async def _handle_event(self, event_id, data):
+
         if event_id == self.bus.EVT_SECURITY_PASSWORD:
             if self.web_service:
                 self.web_service.auth.upd_password(data)
@@ -194,6 +205,7 @@ class APPService(Service):
 
         elif event_id == self.bus.EVT_MQTT_IN:
             topic, payload, retained, qos = data
+            await self._handle_mqtt_messages(topic, payload, retained, qos)
             print("MQTT", topic, payload, retained, qos)
 
         elif event_id == self.bus.EVT_MQTT_CONNECTED:
@@ -212,6 +224,39 @@ class APPService(Service):
 
         elif event_id == self.bus.EVT_ZIGBEE_DEVICE_ADDED:
             print("Zigbee device save/update:", data)
+
+        elif event_id == self.bus.EVT_PROFILE_REQUEST:
+            if self.supervisor.request_profile(data):
+                print("Profile change requested:", data)
+
+        elif event_id == self.bus.EVT_BUTTON:
+            self._handle_button(data)
+
+    def _handle_button(self, duration_ms):
+
+        switch_ms = self.config.get("button_switch_ms", 3000)
+
+        configuration_ms = self.config.get("button_configuration_ms", 10000)
+
+        if duration_ms >= configuration_ms:
+            target = "configuration"
+
+        elif duration_ms >= switch_ms:
+            target = "maintenance" if self.supervisor.profile == "normal" else "normal"
+
+        else:
+            if self.zigbee:
+                self.zigbee.enable_join()
+
+            return
+
+        if target == self.supervisor.profile:
+            return
+
+        if self.debug:
+            print("Button profile request:", self.supervisor.profile, "->", target)
+
+        self.supervisor.request_profile(target)
 
     def _handle_wifi_connection(self, connected):
         self.params.set("WiFi connection", connected)
@@ -261,6 +306,22 @@ class APPService(Service):
         if reconnect:
             await self.mqtt_service.reload_config()
 
+    async def _handle_mqtt_messages(self, topic, payload, retained, qos):
+
+        if topic == "Uvoxio_" + device_id() + "/configure":
+            # Не исполняем сохранённые брокером команды.
+            if retained:
+                return
+
+            if not isinstance(payload, dict):
+                return
+
+            if "profile" in payload:
+                await self._change_system_profile(payload)
+
+            elif "zigbee_join" in payload and self.zigbee:
+                self.zigbee.enable_join(payload.get("zigbee_join", 255))
+
     async def _handle_zigbee(self):
         if self.zigbee is None or not self.zigbee.ready:
             return
@@ -293,6 +354,19 @@ class APPService(Service):
 
         if self.zigbee:
             print(self.params.get("ZigBee Devices"))
+
+    async def _change_system_profile(self, payload):
+            profile = payload.get("profile")
+
+            if profile in (
+                    "configuration",
+                    "normal",
+                    "maintenance",
+            ):
+                self.bus.push(
+                    self.bus.EVT_PROFILE_REQUEST,
+                    profile
+                )
 
     @staticmethod
     def unix_time():
