@@ -183,8 +183,6 @@ class ZigbeeService(Service):
             "status": int(status)
         }
 
-        #print("\n", data)
-
         self._message_signal_cb.set(data)
 
         self.queue_signal_cb.push(
