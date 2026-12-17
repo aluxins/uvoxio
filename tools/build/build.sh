@@ -6,7 +6,7 @@ ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 usage() {
     cat <<EOF
-Usage: $0 --board=<board> [--mode=<development|production>] [--zigbee]
+Usage: $0 --board=<board> [--mode=<development|production>] [--zigbee] [--clean-frozen]
 
 Available board configurations:
   $(find "$ROOT/firmware/boards" -mindepth 1 -maxdepth 1 -type d -printf '  %f\n' 2>/dev/null | sort)
@@ -17,6 +17,7 @@ Options:
   --mode NAME        Build mode: development (default) or production
   --mode=NAME        Build mode: development (default) or production
   --zigbee           Enable Zigbee for a compatible board
+  --clean-frozen     Rebuild all frozen Python modules from the manifest
   -h, --help         Show this help
 
 Examples:
@@ -29,6 +30,7 @@ EOF
 BOARD=""
 MODE="development"
 ZIGBEE_REQUESTED=0
+CLEAN_FROZEN=0
 
 while (($#)); do
     case "$1" in
@@ -41,6 +43,7 @@ while (($#)); do
             (($# >= 2)) || { echo "ERROR: --mode requires a value" >&2; exit 2; }
             MODE="$2"; shift ;;
         --zigbee) ZIGBEE_REQUESTED=1 ;;
+        --clean-frozen) CLEAN_FROZEN=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -66,6 +69,7 @@ find "$ROOT/tools/env" "$ROOT/tools/build" \
 export UVOXIO_BOARD="$BOARD"
 export UVOXIO_MODE="$MODE"
 export UVOXIO_ZIGBEE_REQUESTED="$ZIGBEE_REQUESTED"
+export UVOXIO_CLEAN_FROZEN="$CLEAN_FROZEN"
 
 source "$ROOT/tools/env/linux.sh"
 export UVOXIO_ENV_ACTIVE=1

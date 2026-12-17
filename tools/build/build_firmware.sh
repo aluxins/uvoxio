@@ -56,6 +56,11 @@ else
     MAKE_ARGS+=("USER_C_MODULES=")
 fi
 
+if [[ "${UVOXIO_CLEAN_FROZEN:-0}" == "1" ]]; then
+    echo "Refreshing frozen Python modules for $MICROPY_BUILD_NAME"
+    rm -rf "$MICROPY_BUILD_DIR/frozen_mpy" "$MICROPY_BUILD_DIR/frozen_content.c"
+fi
+
 echo "Building MicroPython firmware for $BUILD_VARIANT_ID ($MICROPY_BOARD), mode=$MODE"
 echo "Zigbee: $([[ "$ENABLE_ZIGBEE" == "1" ]] && echo enabled || echo disabled)"
 cd "$MICROPY_DIR/ports/esp32"
