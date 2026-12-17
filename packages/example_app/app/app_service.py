@@ -60,13 +60,20 @@ class APPService(Service):
             "timestamp": 0,
             "data": None,
         }
-        self._ping_data = {"uptime": 0}
+        self._ping_data = {
+            "uptime": 0,
+            "ram_percent": 0,
+            "flash_free": 0,
+            "wifi_rssi": 0,
+            "zigbee_devices": 0,
+        }
+
         self._zigbee_data = None
 
         self.zigbee_msg = None
         self.zigbee_attributes = None
 
-        self._device_id = "device"
+        self._device_id = device_id()
         self._last_ping = ticks_ms()
         self.check = False
 
@@ -107,7 +114,6 @@ class APPService(Service):
             "WiFi connect": self.wifi_connect_handler,
             "MQTT connection": False,
             "Profiler report": None,
-            "serve": None,
         }
         self._parameters_set(parameters)
 
@@ -145,7 +151,7 @@ class APPService(Service):
         self._mqtt_payload["data"] = data
 
         self.mqtt_message.set(
-            topic=self._device_id + "/" + topic,
+            topic="Uvoxio_" + self._device_id + "/" + topic,
             payload=self._mqtt_payload,
             retain=retain,
             qos=qos,
@@ -307,8 +313,28 @@ class APPService(Service):
             await self.mqtt_service.reload_config()
 
     async def _handle_mqtt_messages(self, topic, payload, retained, qos):
+        """
+        Обработчик входящих сообщений MQTT-сервера.
 
-        if topic == "Uvoxio_" + device_id() + "/configure":
+        Переключение профилей:
+            Topic:
+                Uvoxio_<DEVICE_ID>/configure
+            Payload:
+                {
+                  "profile": "maintenance" # configuration, normal, maintenance
+                }
+
+        Enable Zigbee network joining.
+            Topic:
+                Uvoxio_<DEVICE_ID>/configure
+            Payload:
+                {
+                  "zigbee_join": 10 # Join duration in seconds.
+                }
+
+        """
+
+        if topic == "Uvoxio_" + self._device_id + "/configure":
             # Не исполняем сохранённые брокером команды.
             if retained:
                 return
@@ -326,12 +352,6 @@ class APPService(Service):
         if self.zigbee is None or not self.zigbee.ready:
             return
 
-        """if self.zigbee.queue_device_added_cb.pop(self.zigbee_msg):
-            devices = self.params.get("ZigBee Devices")
-            address = self.zigbee_msg.data.get("Short address:")
-            devices[address] = self.zigbee_msg
-            print("Zigbee device added", self.zigbee_msg)"""
-
         if self.zigbee.queue_attribute_cb.pop(self.zigbee_attributes):
             data = self._zigbee_data
             attributes = self.zigbee_attributes
@@ -345,15 +365,21 @@ class APPService(Service):
             await self.mqtt_push("zigbee", data)
 
     async def _publish_ping(self):
-        self._ping_data["uptime"] = self.health.report()["uptime"]
+        health = self.health.report()
+        self._ping_data["uptime"] = health.get("uptime", 0)
+        self._ping_data["ram_percent"] = health.get("ram_percent", 0)
+        self._ping_data["flash_free"] = health.get("flash_free", 0)
+        self._ping_data["wifi_rssi"] = health.get("wifi_rssi", 0)
+
+        if self.zigbee:
+            list_devices = self.params.get("Zigbee Devices")()
+            if isinstance(list_devices, dict):
+                self._ping_data["zigbee_devices"] = len(list_devices)
 
         await self.mqtt_push("ping", self._ping_data)
 
         self.params.set("Profiler report", self.profiler.report())
         self._last_ping = ticks_ms()
-
-        if self.zigbee:
-            print(self.params.get("ZigBee Devices"))
 
     async def _change_system_profile(self, payload):
             profile = payload.get("profile")

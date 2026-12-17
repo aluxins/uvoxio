@@ -52,7 +52,7 @@ sup.register("uvoxio.services.mqtt_service.MQTTService")
 sup.register("uvoxio.services.blinky_service.BlinkyService")
 sup.register("uvoxio.services.ntp_service.NtpService")
 sup.register("uvoxio.services.button_service.ButtonService")
-sup.register("example_app.app.device_app.APPService")
+sup.register("example_app.app.app_service.APPService")
 
 # ---------------------------------------------------
 # Main.
