@@ -5,23 +5,18 @@
     <img src="docs/assets/uvoxio-logo.png" alt="Uvoxio Framework" width="850">
   </p>
   <p><strong>
-    A lightweight asynchronous framework for building fault-tolerant
-    embedded systems with MicroPython.
+    A lightweight asynchronous framework for developing reliable embedded applications with MicroPython.
   </strong></p>
+<p align="center">
+  <img src="https://img.shields.io/badge/MicroPython-1.29.0-2B5797?style=for-the-badge" alt="MicroPython 1.29.0">
+  <img src="https://img.shields.io/badge/ESP--IDF-5.5.2-E7352C?style=for-the-badge" alt="ESP-IDF 5.5.2">
+  <img src="https://img.shields.io/badge/Platform-ESP32-E0E0E0?style=for-the-badge" alt="ESP32">
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Optional%20Integration-Zigbee%203.0-4A9B70?style=flat-square" alt="Optional Zigbee 3.0">
+  <sub>Enabled at build time</sub>
+</p>
 </div>
-
-```mermaid
-flowchart TB
-  node1["<div style='text-align:center;width:110px'><b>MicroPython</b><br>1.29.0</div>"]
-  node2["<div style='text-align:center;width:110px'><b>ESP-IDF</b><br>5.5.2</div>"]
-  node3["<div style='text-align:center;width:110px'><b>ZigBee</b><br>3.0</div>"]
-  node4["<div style='text-align:center;width:110px'><b>Platform</b><br>ESP32</div>"]
-
-  style node1 fill:#000813,stroke:#94b4ce,stroke-width:2px,color:#fff
-  style node2 fill:#000813,stroke:#94b4ce,stroke-width:2px,color:#fff
-  style node3 fill:#000813,stroke:#94b4ce,stroke-width:2px,color:#fff
-  style node4 fill:#000813,stroke:#94b4ce,stroke-width:2px,color:#fff
-```
 
 ---
 
@@ -133,10 +128,21 @@ With this launch method, static web assets must be stored in the device filesyst
 
 ## Main Subsystems
 
-- **MQTT** — asynchronous MQTT client and two-priority message queues with RAM and Flash buffering. [Details](docs/services/mqtt.md).
-- **Drivers** — hardware drivers are separated from services and the application. [Details](docs/drivers.md).
-- **Supervisor** — service lifecycle management, monitoring, and recovery. [Details](docs/supervisor.md).
-- **Data storage** — separation of static configuration, persistent settings, and runtime parameters. [Details](docs/storage.md).
+**Supervisor** — service lifecycle management, dependency resolution, task monitoring, resource management, execution profiles, and automatic recovery. [Details](docs/supervisor.md).
+
+**Service Architecture** — modular asynchronous services with independent responsibilities and coordinated interaction through a common application layer. [Details](docs/service.md).
+
+**EventBus** — event-driven communication between services and application components, reducing direct dependencies between modules. [Details](docs/architecture.md).
+
+**MQTT** — asynchronous MQTT client with prioritized message queues, RAM buffering, and persistent Flash storage for reliable message delivery. [Details](docs/services/mqtt.md).
+
+**Zigbee (Optional)** — Zigbee Coordinator integration, device discovery and management, network joining control, and sensor data processing. Enabled at build time. [Details](docs/services/zigbee.md).
+
+**Web & Connectivity** — Wi-Fi connection management and asynchronous HTTP server for device configuration, monitoring, and control through a web interface. [Details](docs/services/web.md).
+
+**Drivers** — hardware drivers isolated from services and application logic, providing interface to peripheral devices. [Details](docs/drivers.md).
+
+**Data Storage** — separation of static configuration, persistent settings, and runtime parameters, with support for reliable data persistence. [Details](docs/storage.md).
 
 ## System Profiles
 
