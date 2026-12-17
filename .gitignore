@@ -1,3 +1,7 @@
 .idea/
-flash/*
+/flash/
 /build/
+/tests/
+
+# Generated VFS image utility
+/tools/build/vfs_image/vfs-image
