@@ -28,7 +28,7 @@ sup = Supervisor(
     config=CONFIG,
     settings=settings,
     params=params,
-    timeout=8000,
+    timeout=30_000,
     debug=DEBUG
 )
 
