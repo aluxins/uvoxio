@@ -2,9 +2,12 @@ Uvoxio + uZigbee integration overlay
 ====================================
 
 Build with Zigbee using the feature flag:
-     ./tools/build/build.sh --board=esp32c6 --mode=production --zigbee
-   or using the derived board profile:
-     ./tools/build/build.sh --board=esp32c6-zigbee --mode=production
+
+    ./tools/build/build.sh --board=esp32c6 --mode=production --zigbee
+   
+or using the derived board profile:
+     
+    ./tools/build/build.sh --board=esp32c6-zigbee --mode=production
 
 The first Zigbee build modifies two files in the local MicroPython checkout:
 - ports/esp32/esp32_common.cmake
