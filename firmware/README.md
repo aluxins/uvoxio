@@ -1,0 +1,1 @@
+The `firmware` directory contains target board configurations, shared settings, frozen-module manifest, and VFS content.

@@ -8,12 +8,12 @@
     A lightweight asynchronous framework for developing reliable embedded applications with MicroPython.
   </strong></p>
 <p align="center">
-  <img src="https://img.shields.io/badge/MicroPython-1.29.0-2B5797?style=for-the-badge" alt="MicroPython 1.29.0">
-  <img src="https://img.shields.io/badge/ESP--IDF-5.5.2-E7352C?style=for-the-badge" alt="ESP-IDF 5.5.2">
-  <img src="https://img.shields.io/badge/Platform-ESP32-E0E0E0?style=for-the-badge" alt="ESP32">
+  <img src="https://img.shields.io/badge/MicroPython-1.29.0-2980b9?style=for-the-badge" alt="MicroPython 1.29.0">
+  <img src="https://img.shields.io/badge/ESP--IDF-5.5.2-E8362D?style=for-the-badge" alt="ESP-IDF 5.5.2">
+  <img src="https://img.shields.io/badge/Platform-ESP32-4A9B70?style=for-the-badge" alt="ESP32">
 </p>
 <p align="center">
-  <img src="https://img.shields.io/badge/Optional%20Integration-Zigbee%203.0-4A9B70?style=flat-square" alt="Optional Zigbee 3.0">
+  <img src="https://img.shields.io/badge/Optional%20Integration-Zigbee%203.0-D6001D?style=flat-square" alt="Optional Zigbee 3.0">
   <sub>Enabled at build time</sub>
 </p>
 </div>
