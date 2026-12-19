@@ -3,13 +3,13 @@ from uvoxio.core.queues.messages.queue_item import QueueItem
 
 class MQTTMessage(QueueItem):
     """
-    MQTT сообщение.
+    MQTT message.
 
-    Используется очередями MQTT и транспортом MQTTAsync.
+    Used by MQTT queues and the MQTTAsync transport.
 
-    Объект создан специально для минимизации выделений памяти.
-    Один экземпляр может многократно использоваться очередью без создания
-    новых tuple/list при каждом push/pop.
+    This object is designed to minimize memory allocations.
+    A single instance can be reused by the queue without creating new
+    tuple/list objects on each push/pop.
     """
 
     __slots__ = (
@@ -44,7 +44,7 @@ class MQTTMessage(QueueItem):
             attempts=0,
     ):
         """
-        Заполнить сообщение.
+        Fill in the message.
         """
         self.topic = topic
         self.payload = payload
@@ -56,7 +56,7 @@ class MQTTMessage(QueueItem):
 
     def copy_from(self, other):
         """
-        Копировать данные из другого MQTTMessage.
+        Copy data from another MQTTMessage.
         """
         self.topic = other.topic
         self.payload = other.payload
@@ -68,7 +68,7 @@ class MQTTMessage(QueueItem):
 
     def clear(self):
         """
-        Очистить сообщение.
+        Clear the message.
         """
         self.topic = None
         self.payload = None
@@ -98,7 +98,7 @@ class MQTTMessage(QueueItem):
 
     def encode(self):
         """
-        Сериализовать сообщение.
+        Serialize the message.
         """
 
         if isinstance(self.topic, bytes):
@@ -123,7 +123,7 @@ class MQTTMessage(QueueItem):
 
     def decode(self, line):
         """
-        Восстановить сообщение.
+        Restore the message.
         """
 
         parts = line.split("|", 6)

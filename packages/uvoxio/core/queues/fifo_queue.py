@@ -1,31 +1,31 @@
 class FIFOQueue:
     """
-    Базовый интерфейс FIFO-очереди.
+    Base FIFO queue interface.
 
-    FIFOQueue не хранит никаких данных и не знает,
-    какие именно объекты помещаются в очередь.
+    FIFOQueue does not store data and does not know
+    which objects are placed in the queue.
 
-    Класс содержит общую логику состояния очереди:
+    The class contains shared queue state logic:
 
-        - размер;
-        - емкость;
-        - проверку переполнения;
-        - проверку пустоты;
-        - очистку состояния.
+        - size;
+        - capacity;
+        - overflow check;
+        - empty-state check;
+        - state reset.
 
-    Конкретные реализации (EventQueue, MQTTQueue и др.)
-    наследуют FIFOQueue и самостоятельно реализуют
-    хранение данных и методы push()/pop().
-    После этого они автоматически получают единый API.
+    Concrete implementations (EventQueue, MQTTQueue, etc.)
+    inherit FIFOQueue and implement their own
+    data storage and push()/pop() methods.
+    They then automatically inherit a consistent API.
     """
 
     def __init__(self, capacity):
         """
-        Создать очередь.
+        Create a queue.
 
         Args:
             capacity (int):
-                Максимальное количество элементов.
+                Maximum number of elements.
         """
         self._capacity = capacity
 
@@ -35,7 +35,7 @@ class FIFOQueue:
 
     def __len__(self):
         """
-        Текущее количество элементов.
+        Current number of elements.
 
         Returns:
             int
@@ -45,7 +45,7 @@ class FIFOQueue:
     @property
     def capacity(self):
         """
-        Максимальная вместимость очереди.
+        Maximum queue capacity.
 
         Returns:
             int
@@ -54,7 +54,7 @@ class FIFOQueue:
 
     def is_empty(self):
         """
-        Проверить, пуста ли очередь.
+        Check whether the queue is empty.
 
         Returns:
             bool
@@ -63,7 +63,7 @@ class FIFOQueue:
 
     def is_full(self):
         """
-        Проверить, заполнена ли очередь.
+        Check whether the queue is full.
 
         Returns:
             bool
@@ -72,10 +72,10 @@ class FIFOQueue:
 
     def clear(self):
         """
-        Очистить очередь.
+        Clear the queue.
 
-        Наследники должны сначала очистить свои структуры
-        данных, затем вызвать super().clear().
+        Subclasses must clear their own data structures first,
+        then call super().clear().
         """
         self._head = 0
         self._tail = 0
@@ -83,25 +83,25 @@ class FIFOQueue:
 
     def push(self, *args):
         """
-        Добавить элемент.
+        Add an item.
 
-        Должен быть реализован наследником.
+        Must be implemented by a subclass.
         """
         raise NotImplementedError()
 
     def pop(self, out):
         """
-        Извлечь элемент.
+        Remove an item.
 
-        Должен быть реализован наследником.
+        Must be implemented by a subclass.
         """
         raise NotImplementedError()
 
     def __repr__(self):
         """
-        Строковое представление очереди.
+        String representation of the queue.
 
-        Например:
+        For example:
 
             MQTTQueue size=12/50
         """

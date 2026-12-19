@@ -1,30 +1,28 @@
-"""
-Кольцевой буфер событий.
-
-Использование:
-EVT_WIFI_CONNECT = 1
-...
-
-bus = EventRingBuffer()
-
-# PRODUCER:
-bus.push(EVT_WIFI_CONNECT, True)
-
-# CONSUMER
-event = [0, None]
-while True:
-    if bus.pop(event):
-
-    evt = event[0]
-    val = event[1]
-
-        if evt == EVT_WIFI_CONNECT:
-            print('Connect', val)
-
-"""
-
-
 class EventRingBuffer:
+    """
+    Circular event buffer.
+
+    Usage:
+    EVT_WIFI_CONNECT = 1
+    ...
+
+    bus = EventRingBuffer()
+
+    # PRODUCER:
+    bus.push(EVT_WIFI_CONNECT, True)
+
+    # CONSUMER
+    event = [0, None]
+    while True:
+        if bus.pop(event):
+
+        evt = event[0]
+        val = event[1]
+
+            if evt == EVT_WIFI_CONNECT:
+                print('Connect', val)
+
+    """
 
     def __init__(self, size=10):
 

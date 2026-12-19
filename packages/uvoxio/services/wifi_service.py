@@ -146,21 +146,21 @@ class WiFiService(Service):
     WLAN_RECONNECT = 30_000
     MAX_RECONNECT = 600_000
 
-    # TCP-порты шлюза, используемые для проверки доступности сети.
+    # Gateway TCP ports used to check network availability.
     GATEWAY_PORTS = (80, 443, 53)
     PING_TIMEOUT = 300       # ms per port attempt
     FAIL_SOFT = 3
     FAIL_BACKOFF = 10
     FAIL_RESET = 30
 
-    # Режимы работы конфигурационной точки доступа.
-    AP_MODE_ALWAYS = 1       # AP включается при отсутствии STA.
-    AP_MODE_STARTUP = 2      # AP только при отсутствии STA во время запуска.
-    AP_MODE_DISABLED = 3     # AP полностью отключена.
+    # Configuration access point operating modes.
+    AP_MODE_ALWAYS = 1       # Enable AP when STA is unavailable.
+    AP_MODE_STARTUP = 2      # Enable AP only if STA is unavailable during startup.
+    AP_MODE_DISABLED = 3     # AP is fully disabled.
 
-    AP_START_DELAY = 30_000  # Задержка перед запуском AP в режиме ALWAYS.
-    AP_STARTUP_TIMEOUT = 600_000  # Время работы стартовой AP: 10 минут.
-                                  # 0 - время не ограничено.
+    AP_START_DELAY = 30_000  # Delay before starting AP in ALWAYS mode.
+    AP_STARTUP_TIMEOUT = 600_000  # Startup AP operating time: 10 minutes.
+                                  # 0 means no time limit.
 
     def __init__(self, **kwargs):
         """
@@ -313,11 +313,11 @@ class WiFiService(Service):
         return False
 
     def _ap_active(self):
-        """Проверяет состояние конфигурационного портала."""
+        """Check the configuration portal state."""
         if self.client is None:
             return False
 
-        # Проверяем фактическое состояние интерфейса.
+        # Check the actual interface state.
         wlan_ap = getattr(self.client, "wlan_ap", None)
         if wlan_ap is not None:
             try:
@@ -325,7 +325,7 @@ class WiFiService(Service):
             except Exception:
                 return False
 
-        # Резервный вариант для другой реализации WifiManager.
+        # Fallback for an alternative WifiManager implementation.
         try:
             return self.client.is_config_mode()
         except AttributeError:
@@ -361,8 +361,8 @@ class WiFiService(Service):
                 self._stop_config_ap()
 
         elif ap_active:
-            # Работа портала — штатное состояние. Не перезапускаем STA,
-            # пока AP активна: это может оборвать конфигурационную сессию.
+            # The portal being active is an expected state. Do not restart STA
+            # while AP is active, as this may interrupt the configuration session.
             if (
                 self.ap_mode == self.AP_MODE_STARTUP
                 and self._ap_started_at is not None
@@ -372,13 +372,13 @@ class WiFiService(Service):
                 self._loss_started = now
 
         else:
-            # False: полный цикл проверки не нашёл доступный порт.
-            # None: проверка других портов ещё продолжается.
+            # False: a complete check cycle found no available port.
+            # None: checks of the remaining ports are still in progress.
             if gateway_status is False and self._loss_started is None:
                 self._loss_started = now
 
             if self._loss_started is not None:
-                # В режиме ALWAYS запускаем AP после задержки.
+                # In ALWAYS mode, start AP after the configured delay.
                 if (
                     self.ap_mode == self.AP_MODE_ALWAYS
                     and ticks_diff(now, self._loss_started) >= self.AP_START_DELAY
@@ -386,7 +386,7 @@ class WiFiService(Service):
                     if self._start_config_ap():
                         ap_active = True
 
-                # Не перезапускаем Wi-Fi, пока идёт поиск рабочего порта.
+                # Do not restart Wi-Fi while searching for a working port.
                 if (
                     not ap_active
                     and gateway_status is False
@@ -463,14 +463,14 @@ class WiFiService(Service):
 
     async def ping(self):
         """
-        Подтверждает доступность сети.
+        Confirm network availability.
 
-        True - недавно получено подтверждение MQTT или TCP.
-        None - поиск рабочего TCP-порта ещё продолжается.
-        False - все порты шлюза проверены, подтверждения нет.
+        True — MQTT or TCP connectivity was confirmed recently.
+        None — the search for a working TCP port is still in progress.
+        False — all gateway ports have been checked, but connectivity has not been confirmed.
 
-        За один вызов выполняется не более одной TCP-попытки, чтобы
-        ограничить блокировку event loop.
+        At most one TCP connection attempt is made per call to
+        limit event loop blocking.
         """
         if not self.enable_timeout_control:
             return True
@@ -484,7 +484,7 @@ class WiFiService(Service):
             self._last_ping is not None
             and ticks_diff(now, self._last_ping) < self._ping_interval
         ):
-            # MQTT или предыдущая TCP-проверка недавно подтвердили сеть.
+            # MQTT or a previous TCP check recently confirmed connectivity.
             self._ports_checked = 0
             return True
 
@@ -494,7 +494,7 @@ class WiFiService(Service):
             self._ports_checked = 0
             return False
 
-        # Сначала проверяем ранее найденный рабочий порт.
+        # Check the previously discovered working port first.
         if self._gateway_port is not None:
             port = self._gateway_port
             self._gateway_port = None
@@ -511,7 +511,7 @@ class WiFiService(Service):
                     self._port_index = (self.GATEWAY_PORTS.index(port) + 1) % len(self.GATEWAY_PORTS)
                 except ValueError:
                     self._port_index = 0
-                # Сохранённый порт уже проверен; проверяем остальные.
+                # The saved port has already been checked; check the remaining ports.
                 self._ports_checked = 1
                 return None
 
@@ -595,7 +595,7 @@ class WiFiService(Service):
         self._reconnect = self.WLAN_RECONNECT
 
     def ping_update(self):
-        # Подтверждение MQTT отменяет незавершённый поиск TCP-порта.
+        # MQTT confirmation cancels the pending TCP port search.
         if not self.enable_timeout_control:
             return
 

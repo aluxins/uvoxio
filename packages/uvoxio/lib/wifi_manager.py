@@ -4,7 +4,7 @@ import uasyncio as asyncio
 
 class WifiManager:
     """
-    Менеджер STA/AP.
+    Wi-Fi STA/AP manager..
     """
 
     def __init__(
@@ -57,7 +57,7 @@ class WifiManager:
         return self.initialize()
 
     def search(self, profiles):
-        """Вернуть первый SSID из profiles, найденный сканированием."""
+        """Return the first SSID in profiles found during scanning."""
         if not profiles or not self._ensure_sta():
             return False
 
@@ -145,7 +145,7 @@ class WifiManager:
         return False
 
     def wlan_check(self, ssid=None):
-        """Проверяет видимость сохранённой сети; scan() синхронный."""
+        """Check whether a saved network is visible; scan() is synchronous."""
         profiles = {ssid: ""} if ssid is not None else self._read_credentials()
         return bool(profiles and self.search(profiles))
 

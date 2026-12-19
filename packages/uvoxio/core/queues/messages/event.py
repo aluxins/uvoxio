@@ -3,13 +3,13 @@ from uvoxio.core.queues.messages.queue_item import QueueItem
 
 class Event(QueueItem):
     """
-    Контейнер события.
+    Event container.
 
-    Используется для получения событий из EventQueue
-    без выделения памяти.
+    Used to retrieve events from EventQueue
+    without memory allocation.
 
-    Один экземпляр Event можно использовать
-    повторно на протяжении всей работы задачи.
+    A single Event instance can be reused
+    throughout the lifetime of a task.
     """
 
     __slots__ = (
@@ -25,7 +25,7 @@ class Event(QueueItem):
 
     def clear(self):
         """
-        Сбросить содержимое события.
+        Reset the event contents.
         """
         self.id = 0
         self.data = None

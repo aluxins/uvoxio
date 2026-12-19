@@ -3,13 +3,13 @@ from uvoxio.core.queues.messages.queue_item import QueueItem
 
 class Message(QueueItem):
     """
-    Сообщение.
+    Message.
 
-    Используется очередями.
+    Used by queues.
 
-    Объект создан специально для минимизации выделений памяти.
-    Один экземпляр может многократно использоваться очередью без создания
-    новых tuple/list при каждом push/pop.
+    This object is designed to minimize memory allocations.
+    A single instance can be reused by the queue without creating new
+    tuple/list objects on each push/pop.
     """
 
     __slots__ = (
@@ -23,19 +23,19 @@ class Message(QueueItem):
 
     def set(self, data):
         """
-        Заполнить сообщение.
+        Fill in the message.
         """
         self.data = data
 
     def copy_from(self, other):
         """
-        Копировать данные из другого Message.
+        Copy data from another Message.
         """
         self.data = other.data
 
     def clear(self):
         """
-        Очистить сообщение.
+        Clear the message.
         """
         self.data = None
 
@@ -44,7 +44,7 @@ class Message(QueueItem):
 
     def encode(self):
         """
-        Сериализовать сообщение.
+        Serialize the message.
         """
 
         if isinstance(self.data, bytes):
@@ -56,7 +56,7 @@ class Message(QueueItem):
 
     def decode(self, line):
         """
-        Восстановить сообщение.
+        Restore the message.
         """
 
         self.data = line.encode()

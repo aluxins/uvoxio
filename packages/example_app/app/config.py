@@ -6,8 +6,8 @@ deep_update(
     {
 
         # ---------------------------------------------------
-        # Профили запуска Supervisor.
-        # Сервисы, отсутствующие в списке, не импортируются и не создаются.
+        # Supervisor execution profiles.
+        # Services not listed are neither imported nor instantiated.
         # ---------------------------------------------------
 
         "System": {
@@ -35,7 +35,7 @@ deep_update(
                 "normal": {
                     "services": (
                         "WiFiService",
-                        "ZigbeeService",
+                        "ZigbeeService", # To build without uZigbee, remove this dependency.
                         "MQTTService",
                         "BlinkyService",
                         "NtpService",
@@ -74,7 +74,7 @@ deep_update(
             "salt": b'Secret',  # product salt
 
             # ---------------------------------------------------
-            # settings. Изменяемые и хранимые настройки на flash.
+            # settings. Mutable settings persisted in flash memory.
             # ---------------------------------------------------
 
             "settings": {
@@ -83,12 +83,12 @@ deep_update(
         },
 
         # ---------------------------------------------------
-        # config. Неизменяемые настройки сервисов.
+        # config. Immutable service configuration.
         # ---------------------------------------------------
 
         "APPService": {
             "version": "1.0.1",
-            "check": 60, # Проверка инициализации при запуске
+            "check": 60, # Initialization check during startup
             "button_switch_ms": 3000,
             "button_configuration_ms": 10000,
         },
@@ -102,8 +102,8 @@ deep_update(
         "WebService": {
             "web_server": {
                 "sse": {
-                    "status_interval": 10,  # Интервал в секундах между отправкой sse сообщения status.
-                    "profiler_interval": 180,  # Интервал в секундах между отправкой sse сообщения profiler.
+                    "status_interval": 10,  # Interval in seconds between status SSE messages.
+                    "profiler_interval": 180,  # Interval in seconds between profiler SSE messages.
                 }
             },
 
@@ -142,7 +142,7 @@ deep_update(
         },
 
         # ---------------------------------------------------
-        # События шины сообщений.
+        # Message bus events.
         # ---------------------------------------------------
 
         "bus": {

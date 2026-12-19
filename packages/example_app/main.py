@@ -41,7 +41,7 @@ print("System profile:", sup.profile)
 sup.register("uvoxio.services.zigbee_service.ZigbeeService")
 sup.register("uvoxio.services.wifi_service.WiFiService")
 
-# Маршруты и aioweb загружаются только в профилях с WebService.
+# Routes and aioweb are loaded only in profiles that include WebService.
 if sup.service_enabled("WebService"):
     from example_app.web.routes import Routes
     sup.register("uvoxio.services.web_service.WebService", Routes)

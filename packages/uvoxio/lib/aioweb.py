@@ -195,7 +195,7 @@ class App:
 
     async def _authorization(self, r, w):
         if self._auth:
-            client_id = self._auth.hash_password(r.headers['user-agent'])  # идентификация клиента по user-agent.
+            client_id = self._auth.hash_password(r.headers['user-agent'])  # Identify the client by its User-Agent.
 
             if self._auth.is_blocked(client_id):
                 self._send_403(w)

@@ -3,13 +3,13 @@ from uvoxio.core.queues.messages.queue_item import QueueItem
 
 class ZigbeeAttributes(QueueItem):
     """
-    Сообщение.
+    Message.
 
-    Используется очередями.
+    Used by queues.
 
-    Объект создан специально для минимизации выделений памяти.
-    Один экземпляр может многократно использоваться очередью без создания
-    новых tuple/list при каждом push/pop.
+    This object is designed to minimize memory allocations.
+    A single instance can be reused by the queue without creating new
+    tuple/list objects on each push/pop.
     """
 
     __slots__ = (
@@ -38,7 +38,7 @@ class ZigbeeAttributes(QueueItem):
             value
     ):
         """
-        Заполнить сообщение.
+        Fill in the message.
         """
         self.ep = ep
         self.attr = attr
@@ -48,7 +48,7 @@ class ZigbeeAttributes(QueueItem):
 
     def copy_from(self, other):
         """
-        Копировать данные из другого Message.
+        Copy data from another Message.
         """
         self.ep = other.ep
         self.attr = other.attr
@@ -58,7 +58,7 @@ class ZigbeeAttributes(QueueItem):
 
     def clear(self):
         """
-        Очистить сообщение.
+        Clear the message.
         """
         self.ep = None
         self.attr = None
@@ -85,7 +85,7 @@ class ZigbeeAttributes(QueueItem):
 
     def encode(self):
         """
-        Сериализовать сообщение.
+        Serialize the message.
         """
 
         return "%d|%d|%d|%d|%d" % (
@@ -98,7 +98,7 @@ class ZigbeeAttributes(QueueItem):
 
     def decode(self, line):
         """
-        Восстановить сообщение.
+        Restore the message.
         """
 
         parts = line.split("|", 4)

@@ -1,6 +1,6 @@
 class QueueItem:
     """
-    Базовый класс для всех контейнеров
+    Base class for all containers.
     """
 
     __slots__ = ()

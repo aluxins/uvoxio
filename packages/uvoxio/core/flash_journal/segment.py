@@ -2,13 +2,13 @@ import os
 
 from uvoxio.core.flash_journal.segment_header import SegmentHeader
 
-# Поддержка sync для файловых систем.
+# Sync support for file systems.
 _HAS_OS_SYNC = hasattr(os, "sync")
 
 
 class Segment:
     """
-    Работа с одним сегментом журнала.
+    Operations on a single journal segment.
     """
 
     __slots__ = (
@@ -21,8 +21,8 @@ class Segment:
     def __init__(self, path, segment_id):
         """
         Args:
-            path: каталог сегмента.
-            segment_id: Id сегмента.
+            path: segment directory.
+            segment_id: Segment ID.
         """
 
         self.filename = "{}/{:03d}.dat".format(
@@ -36,18 +36,18 @@ class Segment:
 
     def is_open(self):
         """
-        Проверить, открыт ли файл сегмента.
+        Check whether the segment file is open.
         """
 
         return self.file is not None
 
     def open(self):
         """
-        Открыть существующий сегмент.
+        Open an existing segment.
 
         Raises:
-            OSError: ошибка файловой системы.
-            RuntimeError: сегмент уже открыт.
+            OSError: file system error.
+            RuntimeError: the segment is already open.
         """
 
         if self.file is not None:
@@ -66,9 +66,9 @@ class Segment:
 
     def close(self):
         """
-        Закрыть файл сегмента.
+        Close the segment file.
 
-        Повторный вызов допускается.
+        Repeated calls are allowed.
         """
 
         if self.file is not None:
@@ -97,7 +97,7 @@ class Segment:
 
     def save_header(self):
         """
-        Записать заголовок сегмента.
+        Write the segment header.
         """
 
         if self.file is None:
@@ -109,7 +109,7 @@ class Segment:
 
     def load_header(self):
         """
-        Считать заголовок сегмента.
+        Read the segment header.
         """
 
         self.file.seek(0)
@@ -127,7 +127,7 @@ class Segment:
 
     def size(self):
         """
-        Вернуть текущий размер файла сегмента в байтах.
+        Return the current segment file size in bytes.
         """
 
         pos = self.file.tell()
@@ -138,10 +138,10 @@ class Segment:
 
     def has_space(self, record_size):
         """
-        Проверить наличие свободного места для следующей записи.
+        Check whether there is enough free space for the next record.
 
         Args:
-            record_size: Размер сегмента в байтах.
+            record_size: Record size in bytes.
 
         Returns:
 
@@ -153,25 +153,25 @@ class Segment:
 
     def seek_end(self):
         """
-        Переместить указатель в конец файла.
+        Move the file pointer to the end of the file.
         """
 
         self.file.seek(0, 2)
 
     def append(self, line):
         """
-        Добавить запись в конец сегмента.
+        Append a record to the end of the segment.
 
         Args:
-            line (str): Строка без символов перевода строки.
+            line (str): String without newline characters.
 
         Returns:
-            int: Количество записанных байт.
+            int: Number of bytes written.
 
         Raises:
-            RuntimeError: Если сегмент не открыт.
-            TypeError: Если line не является строкой.
-            ValueError: Если строка пустая или содержит символы перевода строки.
+            RuntimeError: If the segment is not open.
+            TypeError: If line is not a string.
+            ValueError: If the string is empty or contains newline characters.
         """
 
         if self.file is None:
@@ -199,15 +199,15 @@ class Segment:
 
     def peek(self):
         """
-        Возвращает следующую запись без изменения состояния сегмента.
+        Return the next record without changing the segment state.
 
         Returns:
             str | None
 
         Raises:
             RuntimeError:
-                Если сегмент не открыт.
-                Если обнаружено повреждение структуры файла.
+                If the segment is not open.
+                If file structure corruption is detected.
         """
 
         if self.file is None:
@@ -247,18 +247,18 @@ class Segment:
 
     def _seek_read_position(self):
         """
-        Устанавливает файловый указатель на следующую запись.
+        Move the file pointer to the next record.
         """
 
         if self.header.read_offset == 0:
             self.file.seek(0)
-            self.file.readline()  # пропустить заголовок
+            self.file.readline()  # Skip the header.
         else:
             self.file.seek(self.header.read_offset)
 
     def clear(self):
         """
-        Очистка файла сегмента.
+        Clear the segment file.
         """
 
         self.close()

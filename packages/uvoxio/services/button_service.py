@@ -8,12 +8,12 @@ from uvoxio.core.service import Service
 
 class ButtonService(Service):
     """
-    Универсальный сервис физической кнопки.
+    Universal physical button service.
 
-    Генерирует событие EVT_BUTTON при отпускании кнопки.
+    Generates the EVT_BUTTON event when the button is released.
 
     event.data:
-        duration_ms — продолжительность нажатия в миллисекундах.
+        duration_ms — button press duration in milliseconds.
     """
 
     SLEEP = 0
@@ -59,7 +59,7 @@ class ButtonService(Service):
             pull=pull_mode
         )
 
-        # IRQ используется только для пробуждения asyncio.
+        # IRQ is used only to wake up asyncio.
         self.pin.irq(
             handler=self._irq_handler,
             trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING
@@ -72,26 +72,26 @@ class ButtonService(Service):
 
     def _irq_handler(self, pin):
         """
-        Контекст прерывания.
+        Interrupt context.
 
-        Никаких print, создания объектов, работы с EventBus
-        или запуска asyncio-задач.
+        Do not use print, create objects, interact with EventBus,
+        or start asyncio tasks.
         """
         self._irq_flag.set()
 
     async def step(self):
 
-        # Ожидаем изменения GPIO.
+        # Wait for a GPIO state change.
         await self._irq_flag.wait()
 
-        # Ждём окончания дребезга.
+        # Wait for contact bounce to settle.
         await asyncio.sleep_ms(self._debounce_ms)
 
         level = self.pin.value()
 
         if level == self._active_level:
 
-            # Кнопка нажата.
+            # Button pressed.
             if not self._pressed:
                 self._pressed = True
                 self._pressed_at = ticks_ms()
@@ -101,7 +101,7 @@ class ButtonService(Service):
 
         else:
 
-            # Кнопка отпущена.
+            # Button released.
             if self._pressed:
 
                 duration = ticks_diff(

@@ -4,12 +4,12 @@ import time
 
 class Profiler:
     """
-    Профилировщик задач, MicroPython heap и ручных запусков GC.
+    Profiler for tasks, the MicroPython heap, and manual GC runs.
 
-    Runtime — wall-clock время между входом и выходом из coroutine,
-    поэтому включает ожидания и время, когда CPU выполняли другие задачи.
-    mem_delta — изменение глобального свободного heap за этот интервал,
-    а не точное потребление памяти конкретной задачей.
+    “runtime” is the time between entering and exiting a coroutine, so it
+    includes waiting time and the time when the CPU was performing other tasks.
+    "mem_delta" is the change in globally available heap during this interval,
+    not the exact memory consumption of an individual task.
     """
 
     RAM_SAMPLING = 60
@@ -149,7 +149,9 @@ class Profiler:
             self.sample_count += 1
 
     def get_samples(self):
-        """Копия заполненной части кольцевого буфера в хронологическом порядке."""
+        """
+        A copy of the filled part of the ring buffer in chronological order.
+        """
         if self.sample_count == 0:
             return []
 

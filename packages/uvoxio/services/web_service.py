@@ -67,8 +67,8 @@ class WebService(Service):
 
     def resolve_html_path(self):
         """
-        Определение доступного каталога статических файлов.
-        Зависит от режима сборки - development или production.
+        Determine the available directory for static files.
+        Depends on the build mode: development or production.
         """
 
         candidates = (

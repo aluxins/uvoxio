@@ -4,23 +4,23 @@ from uvoxio.core.queues.fifo_queue import FIFOQueue
 
 class EventQueue(FIFOQueue):
     """
-    FIFO-очередь событий.
+    FIFO event queue.
 
-    Используется для передачи событий между сервисами
-    и драйверами устройства.
+    Used to transfer events between services
+    and device drivers.
 
-    Каждый элемент очереди состоит из двух полей:
+    Each queue item consists of two fields:
 
         (event_type, event_data)
 
-    где
+    where
 
-        event_id - код события;
-        event_data - произвольные данные события.
+        event_id — event code;
+        event_data — arbitrary event data.
 
-    Очередь реализована в виде кольцевого буфера,
-    поэтому операции push() и pop() выполняются за O(1)
-    без перераспределения памяти.
+    The queue is implemented as a ring buffer,
+    so push() and pop() operations run in O(1)
+    without memory reallocation.
 
     Examples:
 
@@ -46,13 +46,13 @@ class EventQueue(FIFOQueue):
 
     def __init__(self, events=None, capacity=10):
         """
-        Создать очередь событий.
+        Create an event queue.
 
         Args:
             events (dict):
-                Словарь имен событий.
+                Dictionary of event names.
             capacity (int):
-                Максимальное количество событий.
+                Maximum number of events.
         """
         super().__init__(capacity)
 
@@ -63,7 +63,7 @@ class EventQueue(FIFOQueue):
 
     def clear(self):
         """
-        Полностью очистить очередь.
+        Clear the queue completely.
         """
         for i in range(self._capacity):
             self._types[i] = 0
@@ -73,20 +73,20 @@ class EventQueue(FIFOQueue):
 
     def push(self, event_type, event_data):
         """
-        Добавить событие.
+        Add an event.
 
         Args:
             event_type (int):
-                Код события.
+                Event code.
 
             event_data:
-                Данные события.
+                Event data.
 
         Returns:
             bool
 
-            True  - событие успешно добавлено.
-            False - очередь заполнена.
+            True — the event was added successfully.
+            False — the queue is full.
         """
         if self.is_full():
             return False
@@ -101,17 +101,17 @@ class EventQueue(FIFOQueue):
 
     def pop(self, event: Event):
         """
-        Извлечь первое событие.
+        Remove the first event.
 
         Args:
             event (Event):
-                Контейнер события.
+                Event container.
 
         Returns:
             bool
 
-            True  - событие получено.
-            False - очередь пуста.
+            True — an event was retrieved.
+            False — the queue is empty.
         """
         if self.is_empty():
             return False

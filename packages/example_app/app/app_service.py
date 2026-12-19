@@ -14,13 +14,13 @@ class APPService(Service):
 
     SLEEP = 10
 
-    # Wi-Fi и индикация необходимы приложению всегда.
+    # Wi-Fi and LED indication are always required by the application.
     DEPENDS = (
         "WiFiService",
         "BlinkyService",
     )
 
-    # Набор остальных сервисов зависит от выбранного SystemProfile.
+    # The remaining services depend on the selected SystemProfile.
     OPTIONAL_DEPENDS = (
         "WebService",
         "MQTTService",
@@ -314,9 +314,9 @@ class APPService(Service):
 
     async def _handle_mqtt_messages(self, topic, payload, retained, qos):
         """
-        Обработчик входящих сообщений MQTT-сервера.
+        Handler for incoming messages from the MQTT broker.
 
-        Переключение профилей:
+        Profile switching:
             Topic:
                 Uvoxio_<DEVICE_ID>/configure
             Payload:
@@ -335,7 +335,7 @@ class APPService(Service):
         """
 
         if topic == "Uvoxio_" + self._device_id + "/configure":
-            # Не исполняем сохранённые брокером команды.
+            # Do not execute commands retained by the broker.
             if retained:
                 return
 

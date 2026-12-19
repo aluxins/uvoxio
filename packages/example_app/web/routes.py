@@ -19,7 +19,7 @@ class Routes(BaseRoutes):
         ]}}
         self._events_list = {k: None for k in ["WiFi connection", "MQTT connection", "wifi_rssi", "uptime", "ram_percent"]}
 
-        # Активное SSE-соединения.
+        # Active SSE connections.
         self._sse_client = None
         self._sse_generation = 0
 
@@ -31,14 +31,14 @@ class Routes(BaseRoutes):
 
     async def _web_page(self, r, w, events=True, path='index.html', data=None):
         """
-        Конструктор web-страницы.
+        Web page constructor.
         """
 
         try:
             await self._send_200(w, events, path, data)
             return True
         except Exception as e:
-            if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
+            if self._debug: print(f"Web page constructor error: {e}")
             return False
 
     async def _send_200(self, w, events, path, data):
@@ -80,12 +80,12 @@ class Routes(BaseRoutes):
         await self._read_file(w, self._path_html + '/' + 'footer.html')
 
     # -------------------------
-    # Обработчик маршрутов
+    # Route handler
     # -------------------------
     async def setup(self):
         web_page = self._web_page
 
-        # Начальная страница.
+        # Home page.
         @self._client.route('/', auth=True)
         async def handler(r, w):
             self._board_data_set()
@@ -112,7 +112,7 @@ class Routes(BaseRoutes):
             await web_page(r, w, path='zigbee.html', data=data)
             await w.drain()
 
-        # Настройки.
+        # Settings.
         @self._client.route('/settings', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='settings.html', data={
@@ -124,7 +124,7 @@ class Routes(BaseRoutes):
             })
             await w.drain()
 
-        # Сохранение настроек.
+        # Save settings.
         @self._client.route('/settings', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(1024)
@@ -136,7 +136,7 @@ class Routes(BaseRoutes):
             await web_page(r, w, events=False, path='settings_update.html')
             await w.drain()
 
-        # Изменение системного профиля.
+        # Change the system profile.
         @self._client.route('/system/profile', methods=['POST'], auth=True)
         async def handler(r, w):
             body = await r.read(128)
@@ -150,14 +150,14 @@ class Routes(BaseRoutes):
             await web_page(r, w,events=False, path='settings_update.html')
             await w.drain()
 
-        # Сканирование сетей Wi-Fi.
+        # Scan for Wi-Fi networks.
         @self._client.route('/wifi', auth=True)
         async def handler(r, w):
             ssids = self._get_params("WiFi scan")
             await web_page(r, w, path='wifi.html', data={'ssids': await ssids()})
             await w.drain()
 
-        # Сохранение сети Wi-Fi.
+        # Save Wi-Fi network settings.
         @self._client.route('/wifi', methods=['POST'], auth=True)
         async def handler(r, w):
             await web_page(r, w, events=False, path='wifi_update.html')
@@ -170,13 +170,13 @@ class Routes(BaseRoutes):
                 await connect(ssid, password)
             await w.drain()
 
-        # Безопасность.
+        # Security.
         @self._client.route('/security', auth=True)
         async def handler(r, w):
             await web_page(r, w, path='security.html')
             await w.drain()
 
-        # Сохранение нового пароля.
+        # Save the new password.
         @self._client.route('/security', methods=['POST'], auth=True)
         async def handler(r, w):
             validate_error = 'ok'
@@ -192,7 +192,7 @@ class Routes(BaseRoutes):
                 validate_error = 'invalid-new'
             if self._settings.get("WEB_SERVER_PASSWORD") != old:
                 validate_error = 'invalid-old'
-            # Страница формируется перед изменением пароля для отображения сообщения об успехе.
+            # The page is rendered before changing the password so that the success message can be displayed.
             await web_page(r, w, path='security.html', data={'validate': [validate_error]})
             if new and validate_error == 'ok':
                 self._settings.set("WEB_SERVER_PASSWORD", new)
@@ -229,12 +229,12 @@ class Routes(BaseRoutes):
             await web_page(r, w, events=False, path='favicon.ico')
             await w.drain()
 
-        # Обработчик EventSource.
+        # EventSource handler.
         @self._client.route('/events', auth=True)
         async def events_handler(r, w):
 
             #
-            # Закрываем старое SSE соединение.
+            # Close the previous SSE connection.
             #
             if self._client._sse is not None:
 
@@ -246,7 +246,7 @@ class Routes(BaseRoutes):
                 self._client._sse = None
 
             #
-            # Создаем новое SSE.
+            # Create a new SSE connection.
             #
             sse = await EventSource.upgrade(r, w)
 
@@ -262,8 +262,8 @@ class Routes(BaseRoutes):
                 while True:
 
                     #
-                    # Если уже существует новое SSE,
-                    # завершаем текущую корутину.
+                    # If a new SSE connection already exists,
+                    # terminate the current coroutine.
                     #
                     if self._client._sse is not sse:
                         break
@@ -271,7 +271,7 @@ class Routes(BaseRoutes):
                     now = time.ticks_ms()
 
                     #
-                    # Статус устройства.
+                    # Device status.
                     #
                     if time.ticks_diff(now, last_status) >= self._status_interval or first_run:
                         self._events_list_fill()
@@ -286,7 +286,7 @@ class Routes(BaseRoutes):
                         first_run = False
 
                     #
-                    # Профилировщик.
+                    # Profiler.
                     #
                     if time.ticks_diff(now, last_profiler) >= self._profiler_interval:
                         await sse.send(
@@ -336,11 +336,11 @@ class Routes(BaseRoutes):
                 self._events_list[key] = None
 
         except Exception as error:
-            if self._debug: print(f"Ошибка events: {error}")
+            if self._debug: print(f"Event handler error: {error}")
 
     def _board_data_set(self):
         """
-        Ресурсы микроконтроллера.
+        Microcontroller resources.
         Return data in format [{"title": "foo", "value": "bar"}]
 
         """

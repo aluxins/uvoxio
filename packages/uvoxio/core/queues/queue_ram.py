@@ -3,15 +3,15 @@ from uvoxio.core.queues.fifo_queue import FIFOQueue
 
 class QueueRAM(FIFOQueue):
     """
-    Очередь сообщений (RAM).
+    Message queue (RAM).
 
-    FIFO очередь фиксированного размера на основе кольцевого буфера.
+    Fixed-size FIFO queue implemented as a ring buffer.
 
-    Особенности:
-    - не выделяет память во время работы;
-    - хранит заранее созданные QueueItem;
-    - поддерживает O(1) push/pop;
-    - совместима с FIFOQueue;
+    Features:
+    - performs no memory allocations at runtime;
+    - stores pre‑created QueueItem objects;
+    - supports O(1) push/pop operations;
+    - compatible with FIFOQueue;
     """
 
     def __init__(self, message, capacity=50, circular=False):
@@ -32,8 +32,8 @@ class QueueRAM(FIFOQueue):
         self._tail = 0
 
         #
-        # Предварительно создаем все объекты сообщений.
-        # Во время работы новые объекты не создаются.
+        # Pre-create all message objects.
+        # No new objects are created at runtime.
         #
         self._messages = [
             message()
@@ -72,7 +72,7 @@ class QueueRAM(FIFOQueue):
 
     def push(self, message):
         """
-        Добавить QueueItem в очередь.
+        Add a QueueItem to the queue.
 
         Args:
             message : QueueItem
@@ -80,17 +80,17 @@ class QueueRAM(FIFOQueue):
         Returns:
             Bool
 
-            True  - сообщение помещено
-            False - очередь заполнена
+            True — the message was enqueued.
+            False — the queue is full.
         """
 
-        # Переполнение очереди в не кольцевом режиме.
+        # Queue overflow in non-circular mode.
         if not self.circular and self.is_full():
             return False
 
-        # В кольцевом режиме когда новое сообщение стремится перезаписать
-        # самое старое сообщение, сдвигается указатель head на следующее
-        # непрочитанное сообщение.
+        # In circular mode, when a new message is about to overwrite
+        # the oldest message, the head pointer advances to the next
+        # unread message.
         if self.circular and self._tail == self._head and self._size != 0:
             self._head = (self._head + 1) % self._capacity
 
@@ -107,7 +107,7 @@ class QueueRAM(FIFOQueue):
 
     def pop(self, out):
         """
-        Извлечь первое сообщение.
+        Remove the first message.
 
         Args:
             out : QueueItem
@@ -115,8 +115,8 @@ class QueueRAM(FIFOQueue):
         Returns:
             bool
 
-            True  - сообщение получено
-            False - очередь пуста
+            True — a message was retrieved.
+            False — the queue is empty.
         """
 
         if self.is_empty():
@@ -135,7 +135,7 @@ class QueueRAM(FIFOQueue):
 
     def peek(self):
         """
-        Возвращает первое сообщение без удаления.
+        Return the first message without removing it.
 
         Returns:
             QueueItem | None
@@ -166,7 +166,7 @@ class QueueRAM(FIFOQueue):
 
     def stats(self):
         """
-        Возвращает статистику очереди.
+        Return queue statistics.
         """
 
         return {

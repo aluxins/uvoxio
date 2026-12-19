@@ -3,13 +3,13 @@ import uasyncio as asyncio
 
 class Blinky:
     """
-    Асинхронный драйвер светодиодной индикации.
+    Asynchronous LED indicator driver.
 
-    Формат режима:
+    Mode format:
 
         [priority, led_on_ms, led_off_ms]
 
-    Меньшее значение priority = выше приоритет.
+    A lower priority value means a higher priority.
     """
 
     def __init__(self, led, list_blinky, inverse=False, debug=False):
@@ -24,7 +24,7 @@ class Blinky:
         self._current_wait = None
         self.toggle = 1
 
-        # Событие смены режима
+        # Mode change event
         self._changed = asyncio.Event()
 
     def _precondition(self, list_blinky):
@@ -80,9 +80,9 @@ class Blinky:
 
     async def wait(self):
         """
-        Ожидание с возможностью
-        немедленного прерывания
-        при смене режима.
+        Wait with the ability to
+        interrupt immediately
+        when the mode changes.
         """
 
         self._changed.clear()

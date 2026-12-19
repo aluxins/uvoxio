@@ -68,9 +68,8 @@ class MQTTService(Service):
             return False
 
     async def push(self, data):
-        # When we have messages with the retain flag set, only one last message with that flag is sent!
-        # Когда у нас есть сообщения с установленным флагом сохранения, отправляется только одно последнее
-        # сообщение с этим флагом!
+        # When messages with the retain flag are queued, only the most recent
+        # message with this flag is sent.
         # return: None od PID for QoS==1 (only if the message is sent immediately, otherwise it returns None)
         status = await self._mqtt.publish(data)
         if self.debug: print("MQTT:", data, "Status:", status)

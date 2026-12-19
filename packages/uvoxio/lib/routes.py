@@ -58,7 +58,7 @@ class Routes:
 
     async def _web_page(self, r, w, body):
         """
-        Конструктор web-страницы.
+        Web page constructor.
         """
 
         try:
@@ -74,11 +74,11 @@ class Routes:
             await w.drain()
             return True
         except Exception as e:
-            if self._debug: print(f"Ошибка конструктора web-страницы: {e}")
+            if self._debug: print(f"Web page constructor error: {e}")
             return False
 
     # -------------------------
-    # Обработчик маршрутов
+    # Route handler
     # -------------------------
     async def setup(self):
 

@@ -10,28 +10,28 @@ from uvoxio.lib.robust2 import robust2
 
 class MQTTAsync:
     """
-    Асинхронный сервис MQTT.
+    Asynchronous MQTT manager.
 
-    Обеспечивает надежную доставку MQTT сообщений и полностью
-    инкапсулирует работу с библиотекой robust2.
+    Provides reliable MQTT message delivery and fully
+    encapsulates interaction with the robust2 library.
 
-    Основные функции:
+    Main features:
 
-    - автоматическое подключение к MQTT брокеру;
-    - переподключение с экспоненциальным backoff и jitter;
-    - периодическое обслуживание соединения;
-    - отправка сообщений из локальной очереди;
-    - получение входящих сообщений;
-    - контроль состояния соединения;
-    - повторная подписка после восстановления соединения;
-    - генерация событий подключения/отключения.
+    - automatic connection to the MQTT broker;
+    - reconnection with exponential backoff and jitter;
+    - periodic connection maintenance;
+    - sending messages from the local queue;
+    - receiving incoming messages;
+    - monitoring connection state;
+    - resubscribing after the connection is restored;
+    - generating connection and disconnection events.
 
-    Для накопления исходящих сообщений используется MQTTQueue,
-    которая автоматически переносит сообщения между RAM и Flash
-    памятью при необходимости.
+    MQTTQueue is used to buffer outgoing messages;
+    it automatically moves messages between RAM and Flash
+    when necessary.
 
-    Приложение взаимодействует только с MQTTAsync и не зависит
-    от особенностей реализации MQTT клиента robust2.
+    The application interacts only with MQTTAsync and does not depend
+    on implementation details of the robust2 MQTT client.
 
     Example:
         config = {
@@ -51,19 +51,19 @@ class MQTTAsync:
         await mqtt.start()
     """
 
-    # Максимальное количество сообщений, передаваемых
-    # клиенту mqtt из очереди за один проход.
+    # Maximum number of messages transferred
+    # from the queue to the MQTT client in one iteration.
     PUBLISH_PACKED = 5
 
-    # Задержка (в ms) между отправками пакетов
-    # сообщений клиенту mqtt.
+    # Delay (ms) between sending message
+    # packets to the MQTT client.
     PUBLISH_DELAY = 2000
 
-    # Максимальное количество сообщений, которые может
-    # хранить клиент mqtt в своих внутренних очередях.
+    # Maximum number of messages that the MQTT client can
+    # hold in its internal queues.
     MQTT_QUEUE_SIZE = 10
 
-    # Пороги переподключения клиента mqtt (в ms).
+    # MQTT client reconnection thresholds (in ms).
     RETRY_MIN = 2_000
     RETRY_MAX = 70_000
 
@@ -168,17 +168,17 @@ class MQTTAsync:
 
         self.client = MQTTClient(**self.config)
 
-        # подписка на callback
+        # Subscribe to the callback.
         self.client.set_callback(self._callback)
 
-        # подписка на callback статуса сообщений
+        # Subscribe to the message status callback.
         if self._callback_status:
             self.client.set_callback_status(self._callback_status)
 
-        # подключение (robust2 сам держит reconnect)
+        # Connect (robust2 handles reconnection automatically).
         self.client.connect()
 
-        # подписки
+        # Subscriptions.
         self._subscribe()
 
     def reload_config(self, config):
@@ -197,7 +197,7 @@ class MQTTAsync:
 
         self._create_client()
 
-        # запускаем фоновые задачи
+        # Start background tasks.
         self._client_task = asyncio.create_task(
             self._client_loop()
         )
@@ -293,8 +293,9 @@ class MQTTAsync:
 
         now = ticks_ms()
 
-        # Интервалы запуска задач.
-        delay_next_ping = self.client.keepalive * 500  # половина keepalive
+        # Task execution intervals.
+
+        delay_next_ping = self.client.keepalive * 500  # half of the keepalive interval
 
         self._next_ping = ticks_add(
             now,
@@ -315,10 +316,10 @@ class MQTTAsync:
 
             now = ticks_ms()
 
-            # Обслуживание клиента.
+            # Client maintenance.
             self._service_connection()
 
-            # Поддержка keepalive.
+            # Keepalive handling.
             if ticks_diff(now, self._next_ping) >= 0:
 
                 self._ping()
@@ -328,7 +329,7 @@ class MQTTAsync:
                     delay_next_ping
                 )
 
-            # Если соединение есть — отправляем очередь.
+            # If connected, send queued messages.
             if self._connected and ticks_diff(now, self._next_flush_queue) >= 0:
 
                 await self._flush_publish_queue()
@@ -338,26 +339,10 @@ class MQTTAsync:
                     self.PUBLISH_DELAY
                 )
 
-            # Если соединения нет — забираем очередь из robust2.
+            # If disconnected, retrieve queued messages from robust2.
             if not self._connected:
 
                 await self._queue_return()
-
-
-                """if ticks_diff(now, self._client_re_creation) >= 0:
-
-                    # Пересоздание mqtt-клиента.
-                    self.recreate_needed = True
-
-                    await self.stop()
-
-                    self._client_re_creation = ticks_add(
-                        now,
-                        self.RE_CREATION
-                    )
-
-                if self.recreate_needed:
-                    break"""
 
             await asyncio.sleep_ms(20)
 
@@ -473,9 +458,9 @@ class MQTTAsync:
 
     def things_to_do(self):
         """
-        Сумма всех действий в очереди.
-        Когда значение равно 0 - означает, что mqtt-клиент
-        отправил все сообщения и все подписки
+        Total number of pending operations in the queue.
+        A value of 0 means that the MQTT client has
+        sent all messages and completed all subscriptions.
 
         Returns:
              0 (nothing to do) or int (number of things to do)

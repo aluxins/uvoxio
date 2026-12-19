@@ -13,51 +13,51 @@ from uvoxio.core.helpers import makedirs
 
 class SecureConfig(BaseSettings):
     """
-    Библиотека системы хранения конфигурации.
+    Configuration storage system library.
 
-    Особенности:
-        - AES-CBC шифрование
-        - HMAC-SHA256 проверка целостности
-        - PBKDF2-подобное усиление ключа
-        - wear-leveling (кольцо файлов)
+    Features:
+        - AES-CBC encryption
+        - HMAC-SHA256 integrity verification
+        - PBKDF2-like key strengthening
+        - wear leveling (file rotation)
         - dual-config + crash recovery
         - atomic write
-        - защита от rollback (counter)
-        - кэш в RAM
-        - ограничение записи во flash
+        - rollback protection (counter)
+        - RAM cache
+        - flash write throttling
 
-    Использование:
+    Usage:
         config = SecureConfig("config", "device_secret_password")
         config.set("wifi_ssid", "HomeWiFi")
         config.set("wifi_pass", "12345678")
         print(config.get("wifi_ssid"))
 
-    Структура зашифрованного файла:
+    Encrypted file structure:
         [16B salt]
         [16B IV]
         [ciphertext]
         [32B HMAC]
 
-    Как выглядят файлы во flash:
+    Flash file layout:
         config_0.sec
         config_1.sec
         config_2.sec
         config_3.sec
 
-    Каждая запись идёт в следующий слот. Память flash изнашивается в 4 раза медленнее (wear-leveling).
-    Если питание пропало при записи, config_2.sec.tmp будет проигнорирован. Загрузится последний валидный слот (Crash recovery).
-    Каждый конфиг содержит _counter. Система выбирает самый новый (Rollback защита).
+    Each write goes to the next slot. This reduces flash wear by a factor of four through wear leveling.
+    If power is lost during a write, config_2.sec.tmp is ignored. The last valid slot is loaded (crash recovery).
+    Each configuration contains a _counter. The system selects the newest one (rollback protection).
     """
 
     VERSION = 1
-    SLOT_COUNT = 4 # Количество слотов.
-    SAVE_INTERVAL = 10 # Интервал сохранения.
+    SLOT_COUNT = 4 # Number of slots.
+    SAVE_INTERVAL = 10 # Save interval.
 
     def __init__(self, config, debug=False):
         """
 
         Args:
-            config (dict): Словарь конфигурации устройства.
+            config (dict): Device configuration dictionary.
             debug:
         """
 

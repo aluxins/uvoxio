@@ -1,16 +1,16 @@
 class PersistentQueue:
     """
-    Двухуровневая FIFO очередь.
+    Two-level FIFO queue.
 
-    Первый уровень хранения:
-        RAM очередь (быстрая).
+    First storage level:
+        RAM queue (fast).
 
-    Второй уровень хранения:
-        FlashJournal (медленная).
+    Second storage level:
+        FlashJournal (slower).
 
-    Flash используется только при переполнении RAM.
+    Flash is used only when the RAM queue overflows.
 
-    Оба хранилища реализуют единый интерфейс FIFOQueue.
+    Both storage layers implement the same FIFOQueue interface.
     """
 
     def __init__(
@@ -26,27 +26,27 @@ class PersistentQueue:
             flash_queue: FIFOQueue
             item: QueueItem
             spill_batch: int:
-                0 = перенести всю RAM очередь.
-                >0 = перенести указанное количество сообщений.
+                0 = move the entire RAM queue.
+                >0 = move the specified number of messages.
         """
 
         self._ram = ram_queue
         self._flash = flash_queue
 
         #
-        # Переиспользуемый контейнер.
+        # Reusable container.
         #
         self._item = item
 
         #
-        # spill_batch = 0 - перенести всю RAM очередь.
-        # spill_batch > 0 - перенести указанное количество сообщений,
-        #                   но не более размера RAM очереди.
+        # spill_batch = 0 — move the entire RAM queue.
+        # spill_batch > 0 — move the specified number of messages,
+        # but no more than the current RAM queue size.
         #
         self._spill_batch = self._calc_spill_batch(spill_batch)
 
         #
-        # Переиспользуемый буфер.
+        # Reusable buffer.
         #
         self._batch_buffer = [None] * self._spill_batch
 
@@ -57,17 +57,17 @@ class PersistentQueue:
 
     def push(self, *args):
         """
-        Добавить сообщение.
+        Add a message.
 
-        При переполнении RAM часть сообщений
-        переносится во Flash.
+        When RAM overflows, some messages are
+        moved to Flash.
         """
 
         if self._ram.push(*args):
             return True
 
         #
-        # Освобождаем место.
+        # Make room.
         #
         if self._flash is not None:
             self.spill()
@@ -76,7 +76,7 @@ class PersistentQueue:
 
     def spill(self):
         """
-        Перенести сообщения из RAM во Flash.
+        Move messages from RAM to Flash.
         """
 
         i = 0
@@ -102,7 +102,7 @@ class PersistentQueue:
 
     def peek(self, item):
         """
-        Получить первое сообщение.
+        Get the first message.
         """
 
         if not self._ram.is_empty():
@@ -120,7 +120,7 @@ class PersistentQueue:
 
     def pop(self, item):
         """
-        Удалить первое сообщение.
+        Remove the first message.
         """
 
         if not self._ram.is_empty():

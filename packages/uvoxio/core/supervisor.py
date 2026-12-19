@@ -14,24 +14,24 @@ from uvoxio.core.health import Health
 
 class Supervisor:
     """
-    Supervisor управляет регистрацией, последовательным запуском,
-    остановкой и перезапуском сервисов.
+    Supervisor manages service registration, sequential startup,
+    shutdown, and service restart.
 
-    Перед запуском следующего сервиса ожидает стабилизации памяти
-    MicroPython и IDF heap после инициализации предыдущего сервиса.
+    Before launching the next service, the system waits for the MicroPython and IDF heap
+    memory to stabilize following the initialization of the previous service.
     """
 
-    MIN_RAM = 12 * 1024         # Порог низкой свободной памяти
-    SLEEP = 250                 # ms: Период основного цикла
-    LOGGING_INTERVAL = 12_000   # ms: Интервал отчётов
-    MIN_STEP_GC = 8192          # Минимальная добавка к порогу GC
-    GC_THRESHOLD = 16 * 1024    # Начальный порог GC
+    MIN_RAM = 12 * 1024         # Low free-memory threshold
+    SLEEP = 250                 # ms: Main loop interval
+    LOGGING_INTERVAL = 12_000   # ms: Reporting interval
+    MIN_STEP_GC = 8192          # Minimum increment to the GC threshold
+    GC_THRESHOLD = 16 * 1024    # Initial GC threshold
 
-    # Параметры проверки стабилизации памяти.
-    STABLE_INTERVAL = 750       # ms: Интервал между измерениями памяти
-    STABLE_SAMPLES = 3          # Число стабильных измерений
-    STABLE_DELTA = 768          # Допустимое изменение свободной памяти
-    STABLE_TIMEOUT = 6000       # ms: Таймаут ожидания
+    # Memory stabilization check parameters.
+    STABLE_INTERVAL = 750       # ms: Interval between memory measurements
+    STABLE_SAMPLES = 3          # Number of stable measurements
+    STABLE_DELTA = 768          # Allowed change in free memory
+    STABLE_TIMEOUT = 6000       # ms: Wait timeout
 
     def __init__(
         self,
@@ -46,8 +46,8 @@ class Supervisor:
         self._config = config
         self._settings = settings
 
-        # Профиль определяет набор сервисов, которые вообще будут
-        # импортированы и зарегистрированы.
+        # The profile defines which services will be
+        # imported and registered.
         system_config = self._config.get("System", {})
         self._profiles = system_config.get("profiles", {})
         self._profile_key = system_config.get("profile_key", "SYSTEM_PROFILE")
@@ -119,14 +119,14 @@ class Supervisor:
         gc.threshold(self.GC_THRESHOLD)
 
     def service_enabled(self, name):
-        """Проверить, разрешён ли сервис выбранным профилем."""
+        """Check whether the selected profile enables the service."""
         if self._active_services is None:
             return True
         return name in self._active_services
 
     def register(self, service, *args):
-        # Для строковой регистрации можно определить имя класса без импорта.
-        # Это позволяет не загружать, например, uzigbee в профилях без Zigbee.
+        # For string-based registration, the class name can be determined without importing the module.
+        # This avoids loading modules such as uzigbee in profiles that do not include Zigbee.
         if isinstance(service, str):
             class_name = service.rsplit(".", 1)[-1]
             if not self.service_enabled(class_name):
@@ -150,7 +150,7 @@ class Supervisor:
         service_config = self._config.get(name, {})
         overrides = self._profile_service_config.get(name)
         if overrides:
-            # Не изменяем глобальную конфигурацию приложения.
+            # Do not modify the global application configuration.
             merged_config = dict(service_config)
             merged_config.update(overrides)
             service_config = merged_config
@@ -203,7 +203,7 @@ class Supervisor:
         return getattr(module, class_name)
 
     def validate_dependencies(self):
-        """Проверить обязательные и включённые необязательные зависимости."""
+        """Check required dependencies and enabled optional dependencies."""
         for name, item in self.services.items():
             service = item["service"]
 
@@ -228,7 +228,7 @@ class Supervisor:
                 return False
 
         for dep in getattr(service, "OPTIONAL_DEPENDS", ()):
-            # Отключённые профилем необязательные зависимости не блокируют запуск.
+            # Optional dependencies disabled by the profile do not block startup.
             if not self.service_enabled(dep):
                 continue
             item = self.services.get(dep)
@@ -242,14 +242,14 @@ class Supervisor:
         return item["service"] if item else None
 
     def request_profile(self, profile):
-        """Сохранить новый профиль и запросить перезагрузку устройства."""
+        """Save the new profile and request a device reboot."""
         if profile not in self._profiles:
             raise ValueError("Unknown system profile: " + str(profile))
 
         if profile == self.profile:
             return False
 
-        # SecureConfig.set() сохраняет изменение во flash сразу.
+        # SecureConfig.set() persists the change to flash immediately.
         self._settings.set(self._profile_key, profile)
         self.logger("System profile change: %s -> %s" % (self.profile, profile))
         self._reboot = True
@@ -303,7 +303,7 @@ class Supervisor:
         while True:
             now = time.ticks_ms()
 
-            # Ручной GC только при низкой свободной куче MicroPython.
+            # Run manual GC only when MicroPython free heap is low.
             free = gc.mem_free()
             if free < self.MIN_RAM:
                 self.logger("LOW RAM < %d" % free)
@@ -311,7 +311,7 @@ class Supervisor:
                 if self._auto_threshold:
                     self._tune_gc()
 
-            # Завершившиеся задачи: не перезапускаем их параллельно старой.
+            # Completed tasks: do not restart them while the previous task is still running.
             for name, item in self.services.items():
                 task = item["task"]
                 if task is not None and task.done():
@@ -333,7 +333,7 @@ class Supervisor:
                             item["enabled"] = False
                             self.logger("Restart limit reached: " + name)
                         else:
-                            # Небольшая пауза предотвращает быстрый цикл ошибок.
+                            # A short delay prevents a rapid error loop.
                             item["next_start"] = time.ticks_add(now, 1000)
                             self.logger("Service stopped; restart scheduled: " + name)
 
@@ -342,7 +342,7 @@ class Supervisor:
             else:
                 self._start_next(now)
 
-            # Периодический отчет.
+            # Periodic report.
             if time.ticks_diff(now, self._last_log) >= self.LOGGING_INTERVAL:
                 self.logger(self.get_report())
                 self._last_log = now
@@ -401,12 +401,12 @@ class Supervisor:
 
         service = item["service"]
 
-        # Обычные сервисы не блокируют запуск следующих.
+        # Regular services do not block the startup of subsequent services.
         if not getattr(service, "STARTUP_HEAVY", False):
             self._clear_startup()
             return
 
-        # Тяжёлые сервисы должны завершить инициализацию.
+        # Heavy services must complete initialization.
         if not service.ready:
             return
 
@@ -434,7 +434,7 @@ class Supervisor:
         previous = self._last_heap_sample
         self._last_heap_sample = current
 
-        # Сравниваем MicroPython free и крупнейший свободный блок IDF.
+        # Compare MicroPython free heap with the largest available IDF block.
         stable = (
             abs(current[1] - previous[1]) <= self.STABLE_DELTA
             and abs(current[2] - previous[2]) <= self.STABLE_DELTA
@@ -461,8 +461,8 @@ class Supervisor:
             import esp32
             heaps = esp32.idf_heap_info(esp32.HEAP_DATA)
             if heaps:
-                # На ESP32-C6 обычно один основной HEAP_DATA region.
-                # Если регионов несколько, берём суммарный free и max block.
+                # The ESP32-C6 usually has a single primary HEAP_DATA region.
+                # If multiple regions exist, use the total free memory and the largest block.
                 idf_free = 0
                 idf_largest = 0
                 for heap in heaps:

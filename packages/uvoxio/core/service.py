@@ -4,10 +4,10 @@ import time
 
 class Service:
     """
-    Базовый класс сервиса.
+    Base service class.
 
-    Supervisor управляет жизненным циклом и создает asyncio.Task.
-    initialize() выполняется один раз перед основным циклом.
+    Supervisor manages the service lifecycle and creates an asyncio.Task.
+    initialize() is called once before the main loop.
     """
 
     SLEEP = 0
@@ -17,8 +17,8 @@ class Service:
     MAX_RESTARTS = 10
     COORDINATOR = False
 
-    # Если True, Supervisor после запуска сервиса отдельно ожидает
-    # стабилизации памяти перед запуском следующего сервиса.
+    # If True, Supervisor waits for memory to stabilize after starting this service
+    # before starting the next service.
     STARTUP_HEAVY = False
 
     def __init__(
@@ -61,18 +61,18 @@ class Service:
         }
 
     async def initialize(self):
-        """Подготовка сервиса. Возвращать False только при фатальной ошибке."""
+        """Prepare the service. Return False only on a fatal error."""
         return True
 
     async def shutdown(self):
-        """Освобождение ресурсов перед остановкой сервиса."""
+        """Release resources before stopping the service."""
         return None
 
     async def step(self):
         raise NotImplementedError
 
     async def sleep(self):
-        """Дополнительная динамическая пауза, если она нужна сервису."""
+        """Additional dynamic delay, if required by the service."""
         return None
 
     async def run(self):
@@ -121,12 +121,12 @@ class Service:
                     print("Service shutdown error:", self.__class__.__name__, exc)
                 self._state = ServiceState.FAILED
             else:
-                # Не затираем FAILED, если ошибка возникла в основном цикле.
+                # Do not overwrite FAILED if the error occurred in the main loop.
                 if previous_state != ServiceState.FAILED:
                     self._state = ServiceState.STOPPED
 
     async def rebooting(self):
-        """Вызывается Supervisor перед аппаратной перезагрузкой."""
+        """Called by Supervisor before a hardware reboot."""
         return None
 
     def reboot(self):
@@ -145,7 +145,7 @@ class Service:
             self._state = ServiceState.RUNNING
 
     def logger(self, message):
-        """Совместимый интерфейс логирования сервиса."""
+        """Compatible service logging interface."""
         if self.debug:
             print(message)
 
@@ -183,7 +183,7 @@ class Service:
 
     @property
     def ready(self):
-        # RUNNING или PAUSED означает, что initialize() завершился успешно.
+        # RUNNING or PAUSED indicates that initialize() completed successfully.
         return self._state == ServiceState.RUNNING or self._state == ServiceState.PAUSED
 
     @property

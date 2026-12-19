@@ -9,27 +9,27 @@ class BasicAuth:
     Basic Authenticate.
     """
 
-    MAX_ATTEMPTS = 5  # максимальное количество неудачных попыток авторизации.
-    BLOCK_TIME = 30  # блокировка авторизации в секундах.
+    MAX_ATTEMPTS = 5  # maximum number of failed authentication attempts.
+    BLOCK_TIME = 30  # authentication lockout duration in seconds.
 
     def __init__(self, user, password):
-        self._attempts = {}  # {ip: (count, last_time)} - хранилище неуспешных попыток авторизации.
+        self._attempts = {}  # {ip: (count, last_time)} — failed authentication attempt tracking.
         self._user = user
         self._password = password
 
     async def check(self, header, ip):
         """
-        Безопасная проверка HTTP Basic авторизации.
+        Secure HTTP Basic authentication check.
 
         Args:
-            ip: идентификатор клиента.
-            header: заголовок Authorization, который передает клиент.
+            ip: client identifier.
+            header: Authorization header sent by the client.
         """
 
         if not header:
             return False
 
-        # защита от очень длинных заголовков
+        # Protect against excessively long headers.
         if len(header) > 200:
             return False
 
@@ -58,11 +58,11 @@ class BasicAuth:
 
     def _check_success(self, username, password):
 
-        # сравнение пользователя
+        # Compare the username.
         if not self._secure_compare(username, self._user):
             return False
 
-        # сравнение хеша пароля
+        # Compare the password hash.
         if not self._secure_compare(self.hash_password(password), self._password):
             return False
 
@@ -70,7 +70,7 @@ class BasicAuth:
 
     def _secure_compare(self, a, b):
         """
-        Защищённое сравнение строк (защита от timing attack).
+        Constant-time string comparison (timing attack protection).
         """
         if len(a) != len(b):
             return False
@@ -96,7 +96,7 @@ class BasicAuth:
             if utime.time() - last_time < self.BLOCK_TIME:
                 return True
             else:
-                # сброс после блокировки
+                # Reset after lockout.
                 self._attempts[ip] = (0, 0)
         return False
 

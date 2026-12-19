@@ -1,38 +1,38 @@
 class SegmentHeader:
     """
-    Header одного сегмента FlashJournal.
+    Header for a single FlashJournal segment.
 
-    Отвечает за сериализацию и десериализацию
-    первой строки файла.
+    Handles serialization and deserialization
+    of the first line in the file.
 
-    Формат:
+    Format:
 
         FJ2|02|001|0|0000000001|0000000010|0000000057|0000000002
 
-    Расшифровка:
+    Field descriptions:
 
         * magic _ _ _ _ _ _ = FJ2
         * version _ _ _ _ _ = 02
-        * segment _ _ _ _ _ = 001 — порядковый номер сегмента.
-        * state _ _ _ _ _ _ = 0 — состояние сегмента.
-        * first_id _ _ _ _ _= 0000000001 — Идентификатор первой записи сегмента.
-                                      Единственный источник истины о логическом порядке сегментов.
-                                      Значение монотонно возрастает и никогда не уменьшается.
-                                      После форматирования журнала начинается с 1.
-                                      Переполнение счетчика считается невозможным в рамках
-                                      нормального срока службы устройства.
-        * record_count _ _ _= 0000000010 — количество записей в сегменте.
-        * read_offset _ _ _ = 0000000057 — смещение первой непрочитанной записи в файле.
-        * read_record_count = 0000000002 — количество прочитанных записей.
+        * segment _ _ _ _ _ = 001 — segment sequence number.
+        * state _ _ _ _ _ _ = 0 — segment state.
+        * first_id _ _ _ _ _= 0000000001 — ID of the first record in the segment.
+                                      The single source of truth for the logical order of segments.
+                                      The value increases monotonically and never decreases.
+                                      It starts at 1 after the journal is formatted.
+                                      Counter overflow is considered impossible within
+                                      the normal service life of the device.
+        * record_count _ _ _= 0000000010 — number of records in the segment.
+        * read_offset _ _ _ = 0000000057 — file offset of the first unread record.
+        * read_record_count = 0000000002 — number of records already read.
     """
 
     MAGIC = "FJ2"
     VERSION = 2
 
 
-    STATE_EMPTY  = 0 # Файл пуст.
-    STATE_ACTIVE = 1 # В файл ведется запись.
-    STATE_CLOSED = 2 # Файл закрыт для записи.
+    STATE_EMPTY  = 0 # File is empty.
+    STATE_ACTIVE = 1 # File is open for writing.
+    STATE_CLOSED = 2 # File is closed for writing.
 
     HEADER_SIZE = 57
 
@@ -55,7 +55,9 @@ class SegmentHeader:
         self.reset()
 
     def reset(self):
-        """Сбросить header в состояние EMPTY."""
+        """
+        Reset the header to the EMPTY state.
+        """
         self.state = self.STATE_EMPTY
         self.first_id = 0
         self.record_count = 0
@@ -63,7 +65,9 @@ class SegmentHeader:
         self.read_offset = self.HEADER_SIZE
 
     def create(self):
-        """Инициализировать новый сегмент."""
+        """
+        Initialize a new segment.
+        """
         self.reset()
 
     def is_empty(self):
@@ -77,7 +81,7 @@ class SegmentHeader:
 
     def to_line(self):
         """
-        Преобразовать header в строку файла.
+        Convert the header to a file line.
         """
 
         return (f"{self.MAGIC}|{self.VERSION:02}|{self.segment:03}|{self.state:01}|" +
@@ -86,7 +90,7 @@ class SegmentHeader:
 
     def from_line(self, line):
         """
-        Разобрать строку header.
+        Parse the header line.
         """
 
         parts = line.rstrip("\n").split("|")
@@ -132,7 +136,7 @@ class SegmentHeader:
             read_offset,
             read_record_count
     ):
-        """Проверка корректности header."""
+        """Validate the header."""
 
         if magic != self.MAGIC:
             raise ValueError(f"Invalid magic: {magic}")
@@ -173,14 +177,14 @@ class SegmentHeader:
     
     def increment_record_count(self):
         """
-        Увеличить количество записей сегмента на одну.
+        Increment the segment record count by one.
         """
 
         self.record_count += 1
 
     def increment_read_record_count(self):
         """
-        Увеличить счетчик прочитанных записей.
+        Increment the number of records read.
         """
 
         self.read_record_count += 1
@@ -188,14 +192,14 @@ class SegmentHeader:
     @property
     def unread_record_count(self):
         """
-        Количество непрочитанных записей, оставшихся в сегменте.
+        Number of unread records remaining in the segment.
         """
 
         return self.record_count - self.read_record_count
 
     def is_exhausted(self):
         """
-        Возвращает значение True, если все записи в сегменте были прочитаны.
+        Return True if all records in the segment have been read.
         """
 
         return self.read_record_count == self.record_count

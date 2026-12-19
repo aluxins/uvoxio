@@ -8,7 +8,7 @@ from machine import unique_id
 
 def version_compare(new: str, old: str):
     """
-    Сравнение версий.
+    Version comparison.
     NEW > OLD = True
     """
     p1 = new.split('.')
@@ -25,21 +25,21 @@ def version_compare(new: str, old: str):
 
 def percentage_difference(number1: int | float, number2: int | float, precision: int | None = None) -> int | float:
     """
-    Процент отклонения первого числа от второго.
+    Percentage deviation of the first number from the second.
 
     Args:
-        number1: первое число
-        number2: второе число
-        precision: необязательный параметр, указывающий количество знаков после запятой
+        number1: first value
+        number2: second value
+        precision: optional parameter specifying the number of decimal places
 
     Returns:
         int | float:
-            Если precision не указан или None, функция возвращает целое число (int).
-            В противном случае возвращает число с плавающей точкой (float).
+            If precision is omitted or None, the function returns an integer (int).
+            Otherwise, it returns a floating-point number (float).
 
     """
     if number1 == number2:
-        return 0  # Если числа равны, процентная разница равна 0
+        return 0  # If the values are equal, the percentage difference is 0.
     diff = abs(
         (number1 - number2) / ((number1 + number2) / 2)
     ) * 100
@@ -48,8 +48,8 @@ def percentage_difference(number1: int | float, number2: int | float, precision:
 
 def makedirs(path):
     """
-    Создать каталог со всеми отсутствующими
-    родительскими директориями.
+    Create a directory along with all missing
+    parent directories.
     """
 
     parts = path.split("/")
@@ -84,7 +84,7 @@ def hash_sha256(text):
 
 def device_id():
     """
-    Уникальный идентификатор устройства.
+    Unique device identifier.
 
     Returns (str):
 
@@ -106,8 +106,8 @@ def print_heap(label):
 
 def deep_update(d1, d2):
     """
-    Объединение двух словарей.
-    Обновляется первый словарь.
+    Merge two dictionaries.
+    The first dictionary is updated in place.
     """
     for k, v in d2.items():
         if k in d1 and isinstance(d1[k], dict) and isinstance(v, dict):

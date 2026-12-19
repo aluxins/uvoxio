@@ -1,6 +1,6 @@
 class BaseSettings:
     """
-    Базовый класс для пользовательских настроек устройства, которые можно изменять и сохранять.
+    Base class for user-configurable device settings that can be modified and persisted.
     """
 
     def get(self, key, default=None):

@@ -7,15 +7,15 @@ from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
 
 class MQTTQueue(FIFOQueue):
     """
-    Очередь MQTT сообщений.
+    MQTT message queue.
 
-    Содержит две FIFO очереди:
+    Contains two FIFO queues:
 
     - priority
     - normal
 
-    При извлечении сообщения всегда сначала
-    обрабатываются приоритетные сообщения.
+    When retrieving a message, the queue always processes
+    priority messages first.
     """
 
     def __init__(

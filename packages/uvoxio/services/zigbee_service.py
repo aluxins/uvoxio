@@ -94,7 +94,7 @@ class ZigbeeService(Service):
         if self.debug:
             print_heap("AFTER ZIGBEE START")
 
-        # Восстанавливаем реестр
+        # Restore the device registry.
         try:
             result = self.coordinator.load_registry()
             if self.debug:
@@ -162,12 +162,13 @@ class ZigbeeService(Service):
 
     def _signal_cb(self, signal_id, status):
         """
-        Это callback для сигналов Zigbee-стека. Он вызывается, когда происходит какое-либо системное событие, связанное с работой Zigbee.
+        Callback for Zigbee stack signals. It is invoked when
+        a system event related to Zigbee operation occurs.
 
         Args:
-            signal_id: идентификатор события
-            status: результат операции или состояние её выполнения. Обычно 0 означает
-                успешное завершение, отрицательное значение — ошибку или особое состояние
+            signal_id: event identifier
+            status: operation result or execution state. Usually, 0 indicates
+                success; a negative value indicates an error or a special state
 
         Returns:
 
@@ -191,7 +192,8 @@ class ZigbeeService(Service):
 
     def _on_device_added(self, device):
         """
-        Этот callback вызывается, когда uZigbee добавляет обнаруженное устройство в свою базу устройств координатора.
+        This callback is invoked when uZigbee adds a discovered
+        device to the coordinator device database.
 
         Args:
             device: {short_addr, features, endpoints}
@@ -222,7 +224,7 @@ class ZigbeeService(Service):
 
     def _attribute_cb(self, *event):
         """
-        Это callback для получения и обработки значений атрибутов Zigbee-устройств.
+        Callback for receiving and processing Zigbee device attribute values.
 
         Args:
             *event:

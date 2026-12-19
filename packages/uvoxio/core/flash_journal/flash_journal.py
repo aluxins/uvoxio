@@ -6,35 +6,35 @@ from uvoxio.core.flash_journal.segment_header import SegmentHeader
 
 class FlashJournal:
     """
-    Журнал сообщений, сохраняющий данные во флеш-памяти.
+    Message journal that persists data in flash memory.
 
-    Журнал состоит из нескольких сегментов фиксированного размера. В каждый
-    момент времени только один сегмент находится в состоянии ACTIVE и
-    используется для записи новых сообщений.
+    The journal consists of several fixed-size segments. At any
+    given time, only one segment is in the ACTIVE state and is
+    used to write new messages.
 
-    После заполнения активного сегмента запись автоматически продолжается
-    в следующем сегменте.
+    When the active segment becomes full, writing automatically continues
+    in the next segment.
 
-    Поддерживаются два режима работы:
+    Two operating modes are supported:
 
-    * Линейный (circular=False)
-        После заполнения всех сегментов дальнейшая запись невозможна и
-        генерируется исключение FlashJournalError.
+    * Linear (circular=False)
+        After all segments are full, further writes are not possible and
+        a FlashJournalError exception is raised.
 
-    * Кольцевой (circular=True)
-        После заполнения всех сегментов самые старые данные автоматически
-        перезаписываются новыми сообщениями.
+    * Circular (circular=True)
+        After all segments are full, the oldest data is automatically
+        overwritten by new messages.
 
-    Каждое сообщение получает монотонно возрастающий идентификатор записи,
-    используемый для восстановления последовательности сегментов после
-    перезапуска устройства.
+    Each message is assigned a monotonically increasing record ID,
+    which is used to restore the segment sequence after a
+    device reboot.
 
-    Класс обеспечивает:
-        * автоматическое восстановление состояния журнала;
-        * проверку целостности сегментов;
-        * последовательную запись сообщений;
-        * чтение сообщений в порядке их записи;
-        * поддержку кольцевой перезаписи.
+    The class provides:
+        * automatic journal state recovery;
+        * segment integrity checks;
+        * sequential message writing;
+        * reading messages in write order;
+        * circular overwrite support.
     """
 
     def __init__(
@@ -46,36 +46,36 @@ class FlashJournal:
             recovery=True
     ):
         """
-        Создать экземпляр журнала.
+        Create a journal instance.
 
         Args:
             path (str):
-                Каталог, в котором будут храниться файлы сегментов.
+                Directory where segment files are stored.
 
             segment_count (int):
-                Количество сегментов журнала.
-                Должно быть не менее двух.
+                Number of journal segments.
+                Must be at least two.
 
             segment_size (int):
-                Максимальный размер файла сегмента в байтах,
-                включая заголовок и все сообщения.
+                Maximum segment file size in bytes,
+                including the header and all messages.
 
             circular (bool):
-                Режим работы журнала.
+                Journal operating mode.
 
-                False — линейный журнал. После заполнения всех сегментов
-                запись прекращается и генерируется исключение.
+                False — linear journal. After all segments are full,
+                writing stops and an exception is raised.
 
-                True — кольцевой журнал. После заполнения всех сегментов
-                самые старые сегменты автоматически очищаются и используются
-                повторно.
+                True — circular journal. After all segments are full,
+                the oldest segments are automatically cleared and
+                reused.
 
             recovery (bool):
-                Автоматическое восстановление в случае повреждения файлов.
+                Automatically recover if files are corrupted.
 
         Raises:
             ValueError:
-                Переданы некорректные параметры конструктора.
+                Invalid constructor arguments were provided.
         """
 
         if segment_count < 1:
@@ -91,19 +91,19 @@ class FlashJournal:
         self.circular = circular
         self.recovery = recovery
 
-        # Все сегменты журнала
+        # All journal segments
         self.segments = []
 
-        # Сегмент для записи
+        # Segment used for writing
         self.write_segment = None
 
-        # Сегмент для чтения
+        # Segment used for reading
         self.read_segment = None
 
-        # Номер следующего сообщения
+        # Next message ID
         self.next_record_id = 1
 
-        # Счетчик сообщений
+        # Message counter
         self.record_count = 0
 
 
@@ -113,7 +113,7 @@ class FlashJournal:
 
     def open(self):
 
-        # Создаем каталог журнала
+        # Create the journal directory.
         self._makedirs(self.path)
 
         self.segments.clear()
@@ -142,8 +142,8 @@ class FlashJournal:
     @staticmethod
     def _makedirs(path):
         """
-        Создать каталог со всеми отсутствующими
-        родительскими директориями.
+        Create a directory along with all missing
+        parent directories.
         """
 
         try:
@@ -154,10 +154,10 @@ class FlashJournal:
 
     def recover(self):
         """
-        Восстановить состояние журнала после открытия сегментов.
+        Restore the journal state after opening the segments.
 
         Raises:
-            FlashJournalError: журнал поврежден и не может быть восстановлен.
+            FlashJournalError: the journal is corrupted and cannot be recovered.
         """
 
         self._validate_segments()
@@ -193,15 +193,15 @@ class FlashJournal:
             closed_segments,
     ):
         """
-        Вернуть используемые сегменты в логическом порядке.
+        Return the used segments in logical order.
 
         Args:
-            active_segments: список ACTIVE сегментов.
-            closed_segments: список CLOSED сегментов.
+            active_segments: list of ACTIVE segments.
+            closed_segments: list of CLOSED segments.
 
         Returns:
-            list: список используемых сегментов,
-                отсортированных по first_id.
+            list: list of used segments,
+                sorted by first_id.
         """
 
         used_segments = closed_segments + active_segments
@@ -214,11 +214,11 @@ class FlashJournal:
 
     def _restore_segments(self, used_segments):
         """
-        Восстановить рабочие указатели журнала.
+        Restore the journal working pointers.
 
         Args:
-            used_segments: используемые сегменты
-                в логическом порядке.
+            used_segments: used segments
+                in logical order.
         """
 
         if used_segments:
@@ -242,7 +242,7 @@ class FlashJournal:
 
     def _restore_record_count(self):
         """
-        Восстановить количество непрочитанных записей.
+        Restore the number of unread records.
         """
 
         self.record_count = 0
@@ -258,7 +258,7 @@ class FlashJournal:
 
     def _validate_segments(self):
         """
-        Проверить корректность каждого сегмента.
+        Validate each segment.
         """
 
         for segment in self.segments:
@@ -281,7 +281,7 @@ class FlashJournal:
             raise FlashJournalError(...)
 
     def _validate_empty_invariants(self, segment):
-        """Проверка инвариантов пустого сегмента."""
+        """Check the invariants of an empty segment."""
 
         header = segment.header
 
@@ -310,7 +310,7 @@ class FlashJournal:
             )
 
     def _validate_active_invariants(self, segment):
-        """Проверка инвариантов активного сегмента."""
+        """Check the invariants of an active segment."""
 
         header = segment.header
 
@@ -333,13 +333,13 @@ class FlashJournal:
             )
 
     def _validate_closed_invariants(self, segment):
-        """Проверка инвариантов закрытого сегмента."""
+        """Check the invariants of a closed segment."""
 
         self._validate_active_invariants(segment)
 
     def _classify_segments(self):
         """
-        Разделить сегменты по состояниям.
+        Group segments by state.
 
         Returns:
             tuple:
@@ -385,7 +385,7 @@ class FlashJournal:
             closed_segments,
     ):
         """
-        Проверить допустимое количество сегментов каждого состояния.
+        Check the allowed number of segments in each state.
         """
 
         if len(active_segments) > 1:
@@ -416,7 +416,7 @@ class FlashJournal:
 
     def _validate_record_sequence(self, used_segments):
         """
-        Проверить последовательность идентификаторов записей.
+        Validate the sequence of record IDs.
         """
 
         if not used_segments:
@@ -450,17 +450,17 @@ class FlashJournal:
 
     def append(self, line):
         """
-        Добавить запись в журнал.
+        Append a record to the journal.
 
         Args:
-            line (str): Строка без символов перевода строки.
+            line (str): String without newline characters.
 
         Returns:
-            bool: True - запись добавлена, False - не добавлена.
+            bool: True — the entry has been added, False — it hasn’t.
 
         Raises:
             FlashJournalError:
-                Если журнал заполнен и circular=False.
+                If the journal is full and circular=False.
         """
 
         written = self._append(line)
@@ -471,17 +471,17 @@ class FlashJournal:
 
     def append_batch(self, lines):
         """
-        Добавить несколько записей в журнал.
+        Append multiple records to the journal.
 
         Args:
-            lines (list[str]): Пакет сообщений.
+            lines (list[str]): Batch of messages.
 
         Returns:
-            int: Количество добавленных записей.
+            int: Number of records appended.
 
         Raises:
             FlashJournalError:
-                Если журнал заполнен и circular=False.
+                If the journal is full and circular=False.
         """
 
         if not lines:
@@ -518,7 +518,7 @@ class FlashJournal:
 
     def _next_segment(self, segment):
         """
-        Вернуть следующий физический сегмент.
+        Return the next physical segment.
         """
 
         index = (segment.header.segment + 1) % self.segment_count
@@ -526,7 +526,7 @@ class FlashJournal:
 
     def _prev_segment(self, segment):
         """
-        Вернуть предыдущий физический сегмент.
+        Return the previous physical segment.
         """
 
         index = (segment.header.segment - 1) % self.segment_count
@@ -534,7 +534,7 @@ class FlashJournal:
 
     def _ensure_write_segment(self, line):
         """
-        Переключение сегментов.
+        Switch segments.
         """
 
         if self.write_segment.has_space(self.segment_size - len(line)):
@@ -583,17 +583,17 @@ class FlashJournal:
 
     def peek(self):
         """
-        Прочитать первую непрочитанную запись, не удаляя её.
+        Read the first unread record without removing it.
 
         Returns:
             tuple | None:
-                (record, record_size), если запись существует.
+                (record, record_size) if a record exists.
 
-                record (str) — содержимое записи без символов CR/LF.
-                record_size (int) — размер записи в байтах вместе
-                с символами окончания строки.
+                record (str) — record contents without CR/LF characters.
+                record_size (int) — record size in bytes, including
+                line ending characters.
 
-                None, если журнал пуст.
+                None if the journal is empty.
         """
 
         if self.is_empty():
@@ -607,11 +607,11 @@ class FlashJournal:
 
     def pop(self):
         """
-        Получить и удалить следующую запись.
+        Get and remove the next record.
 
         Returns:
             str | None:
-                Следующая запись или None, если журнал пуст.
+                The next record, or None if the journal is empty.
         """
 
         if self.is_empty():
@@ -639,18 +639,18 @@ class FlashJournal:
 
     def _next_used_segment(self, current_segment):
         """
-        Вернуть следующий используемый сегмент.
+        Return the next used segment.
 
         Args:
-            current_segment (Segment): Текущий сегмент.
+            current_segment (Segment): Current segment.
 
         Returns:
-            Segment: Следующий используемый сегмент.
+            Segment: Next used segment.
 
         Raises:
             FlashJournalError:
-                Если текущий сегмент отсутствует среди используемых.
-                Если следующего используемого сегмента не существует.
+                If the current segment is not among the used segments.
+                If no next used segment exists.
         """
 
         empty, active, closed = self._classify_segments()
@@ -677,10 +677,10 @@ class FlashJournal:
 
     def is_empty(self):
         """
-        Проверить, пуст ли журнал.
+        Check whether the journal is empty.
 
         Returns:
-            bool: True, если журнал не содержит непрочитанных записей.
+            bool: True if the journal contains no unread records.
         """
 
         return self.record_count == 0
@@ -692,8 +692,8 @@ class FlashJournal:
 
     def format(self):
         """
-        Полностью удаляет содержимое всех сегментов
-        и создаёт новый пустой журнал.
+        Completely erase the contents of all segments
+        and create a new empty journal.
         """
 
         for segment in self.segments:
@@ -702,7 +702,7 @@ class FlashJournal:
 
     def __len__(self):
         """
-        Возвращает количество сообщений в журнале.
+        Return the number of messages in the journal.
         """
 
         return self.record_count
