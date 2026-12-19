@@ -6,10 +6,15 @@ from uvoxio.core.queues.queue_ram import QueueRAM
 from uvoxio.core.service import Service
 from uvoxio.core.helpers import print_heap
 
+MODULE_ZIGBEE_AVAILABLE = True
 try:
     import uzigbee
 except ImportError:
-    import devtools.uzigbee_mock as uzigbee
+    try:
+        import devtools.uzigbee_mock as uzigbee
+        print("An emulator was loaded for the Zigbee API in developer mode.")
+    except ImportError:
+        MODULE_ZIGBEE_AVAILABLE = False
 
 
 class ZigbeeService(Service):
@@ -48,6 +53,11 @@ class ZigbeeService(Service):
             print_heap("START init ZigbeeService")
 
     async def initialize(self):
+        if not MODULE_ZIGBEE_AVAILABLE:
+            if self.debug:
+                print("ZigbeeService: uzigbee module not imported.")
+            return False
+
         if self.coordinator is None:
             self.coordinator = uzigbee.Coordinator(
                 persistence_path="zigbee_devices.json",
