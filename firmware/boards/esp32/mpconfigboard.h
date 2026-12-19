@@ -1,0 +1,8 @@
+#ifndef MICROPY_HW_BOARD_NAME
+#define MICROPY_HW_BOARD_NAME "Uvoxio ESP32 module"
+#endif
+#ifndef MICROPY_HW_MCU_NAME
+#define MICROPY_HW_MCU_NAME "ESP32"
+#endif
+#define MICROPY_VFS_ROM (1)
+#define MICROPY_HW_ENABLE_UART_REPL (1)

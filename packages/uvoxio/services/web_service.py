@@ -1,0 +1,86 @@
+import os
+import uasyncio as asyncio
+
+from uvoxio.core.service import Service
+import uvoxio.lib.aioweb as web
+from uvoxio.lib.routes import Routes
+from uvoxio.lib.basic_auth import BasicAuth
+
+
+class WebService(Service):
+
+    SLEEP = 10
+
+    DEPENDS = (
+        "WiFiService",
+    )
+
+    def __init__(self, routes=Routes, **kwargs):
+
+        super().__init__(**kwargs)
+
+        self._routes = routes
+
+        web_config = self.config.get("web_server")
+
+        auth = web_config.get("auth", BasicAuth)
+
+        self.auth = auth(
+            self.settings.get("WEB_SERVER_USERNAME"),
+            self.settings.get("WEB_SERVER_PASSWORD")
+        ) if auth else None
+
+        self.client = web.App(
+            host=web_config.get("host", "0.0.0.0"),
+            port=web_config.get("port", 80),
+            auth=self.auth,
+        )
+
+        self._path_html = self.resolve_html_path()
+
+        self.task = None
+
+    async def initialize(self):
+
+        # Server init.
+        if not self.client.server:
+            self.task = asyncio.create_task(self.client.serve())
+
+        # Routes init.
+        routes = self._routes(
+            client=self.client,
+            config = self.config,
+            settings = self.settings,
+            params = self.params,
+            bus=self.bus,
+            health=self.health.report,
+            path_html=self._path_html,
+            debug=self.debug)
+
+        await routes.setup()
+
+        return True
+
+    async def step(self):
+
+        pass
+
+    def resolve_html_path(self):
+        """
+        Determine the available directory for static files.
+        Depends on the build mode: development or production.
+        """
+
+        candidates = (
+            self.config.get("path_html", "/rom"),
+            self.config.get("path_html_fallback", "/lib/example_app/web/html"),
+        )
+
+        for path in candidates:
+            try:
+                os.listdir(path)
+                return path
+            except OSError:
+                pass
+
+        raise OSError("HTML directory not found")

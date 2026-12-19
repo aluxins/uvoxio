@@ -1,0 +1,8 @@
+
+#define MICROPY_HW_BOARD_NAME               "ESP32C6 module"
+#define MICROPY_HW_MCU_NAME                 "ESP32-C6"
+
+#define MICROPY_HW_ENABLE_UART_REPL         (1)
+#define MICROPY_HW_ESP_USB_SERIAL_JTAG      (1)
+
+#define MICROPY_VFS_ROM (1)

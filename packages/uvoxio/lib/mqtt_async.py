@@ -1,0 +1,491 @@
+import uasyncio as asyncio
+import ujson
+from urandom import getrandbits
+from time import ticks_add, ticks_diff, ticks_ms
+
+from uvoxio.core.queues.mqtt_queue import MQTTQueue
+from uvoxio.core.queues.messages.mqtt_message import MQTTMessage
+from uvoxio.lib.robust2 import robust2
+
+
+class MQTTAsync:
+    """
+    Asynchronous MQTT manager.
+
+    Provides reliable MQTT message delivery and fully
+    encapsulates interaction with the robust2 library.
+
+    Main features:
+
+    - automatic connection to the MQTT broker;
+    - reconnection with exponential backoff and jitter;
+    - periodic connection maintenance;
+    - sending messages from the local queue;
+    - receiving incoming messages;
+    - monitoring connection state;
+    - resubscribing after the connection is restored;
+    - generating connection and disconnection events.
+
+    MQTTQueue is used to buffer outgoing messages;
+    it automatically moves messages between RAM and Flash
+    when necessary.
+
+    The application interacts only with MQTTAsync and does not depend
+    on implementation details of the robust2 MQTT client.
+
+    Example:
+        config = {
+            "client_id": "device01",
+            "host": "192.168.1.100",
+            "user": "user",
+            "password": "password",
+        }
+
+        def on_message(topic, payload, retained, qos):
+            print(topic, payload)
+
+        mqtt = MQTTAsync(config, on_message)
+
+        mqtt.network_status(True)
+
+        await mqtt.start()
+    """
+
+    # Maximum number of messages transferred
+    # from the queue to the MQTT client in one iteration.
+    PUBLISH_PACKED = 5
+
+    # Delay (ms) between sending message
+    # packets to the MQTT client.
+    PUBLISH_DELAY = 2000
+
+    # Maximum number of messages that the MQTT client can
+    # hold in its internal queues.
+    MQTT_QUEUE_SIZE = 10
+
+    # MQTT client reconnection thresholds (in ms).
+    RETRY_MIN = 2_000
+    RETRY_MAX = 70_000
+
+    RE_CREATION = 10_000
+
+    def __init__(self, config, queue: MQTTQueue, callback, subs=None, callback_pid=None, callback_status=None, debug=False):
+        """
+        Args:
+            config (dict):
+                MQTT client configuration.
+
+            queue (MQTTQueue):
+                MQTT message queue.
+
+            callback (callable):
+                Function called when an MQTT message is received.
+
+            subs (dict):
+                Subscriptions
+
+            callback_pid (Callable):
+                Function called the value of the send message PID.
+
+            callback_status (Callable):
+                Function called the status of a previously sent message.
+
+            debug (bool):
+                Enable debug logging.
+        """
+
+        # -----------------------------------------------------------------
+        # Configuration
+        # -----------------------------------------------------------------
+
+        self._subs = subs
+        self._client_task = None
+        self.config = config
+        self._callback = callback
+        self._callback_pid = callback_pid
+        self._callback_status = callback_status
+        self._debug = debug
+
+        # -----------------------------------------------------------------
+        # MQTT client
+        # -----------------------------------------------------------------
+
+        self.client = None
+        self._connected = False
+        self._last_exception = None
+        self._client_re_creation = 0
+        self.recreate_needed = False
+
+        # -----------------------------------------------------------------
+        # Service state
+        # -----------------------------------------------------------------
+
+        self._task = None
+        self._running = False
+        self._last_ping = 0
+
+        # -----------------------------------------------------------------
+        # Publish queue
+        # -----------------------------------------------------------------
+
+        self.queue = queue
+        self._message_push = MQTTMessage()
+        self._message_pop = MQTTMessage()
+        self._message_return = MQTTMessage()
+
+        # -----------------------------------------------------------------
+        # Reconnection
+        # -----------------------------------------------------------------
+
+        self._retry_interval = self.RETRY_MIN
+        self._next_retry = 0
+        self._reconnecting = False
+
+        self._next_ping = None
+        self._next_flush_queue = None
+
+        self._network_status = False
+
+        if self._debug: print("MQTTAsync init")
+
+
+    # ------------------------
+    # INIT
+    # ------------------------
+
+    def _create_client(self):
+
+        if self._debug: print("MQTTAsync: create client")
+
+        class MQTTClient(robust2.MQTTClient):
+            DEBUG = False
+
+            def reload_config(self, **config):
+                for key, value in config.items():
+                    if key == "password":
+                        key = "pswd"
+                    setattr(self, key, value)
+
+        self.client = MQTTClient(**self.config)
+
+        # Subscribe to the callback.
+        self.client.set_callback(self._callback)
+
+        # Subscribe to the message status callback.
+        if self._callback_status:
+            self.client.set_callback_status(self._callback_status)
+
+        # Connect (robust2 handles reconnection automatically).
+        self.client.connect()
+
+        # Subscriptions.
+        self._subscribe()
+
+    def reload_config(self, config):
+
+        self.config = config
+        self.client.reload_config(**self.config)
+
+    # ------------------------
+    # CONNECT
+    # ------------------------
+
+    async def start(self):
+        if self._debug: print("MQTT started")
+
+        self._running = True
+
+        self._create_client()
+
+        # Start background tasks.
+        self._client_task = asyncio.create_task(
+            self._client_loop()
+        )
+
+        if self._debug: print("MQTT run")
+
+    async def stop(self):
+
+        if self._debug: print("MQTT stopped")
+
+        self._running = False
+
+        if self.client:
+
+            try:
+                self.client.disconnect()
+            except Exception as e:
+                self._on_exception(e)
+
+        self.client = None
+
+    def network_status(self, status):
+
+        self._network_status = status
+
+
+    # ------------------------
+    # PUBLISH
+    # ------------------------
+
+    async def publish(self, message: MQTTMessage):
+
+        if message.topic is None or message.payload is None:
+            return False
+
+        message.topic, message.payload = self._prepare(message.topic, message.payload)
+
+        self._message_push.copy_from(message)
+
+        self.queue.push(self._message_push)
+
+        return True
+
+    async def _flush_publish_queue(self):
+
+        sent = 0
+
+        while self.queue and sent < self.PUBLISH_PACKED:
+
+            if self.client.is_conn_issue():
+                return
+
+            if (len(self.client.msg_to_send) >= self.MQTT_QUEUE_SIZE
+                    or len(self.client.msg_to_confirm) >= self.MQTT_QUEUE_SIZE):
+                return
+
+            if self.queue.pop(self._message_pop):
+
+                try:
+                    pid = self.client.publish(
+                        self._message_pop.topic,
+                        self._message_pop.payload,
+                        retain=self._message_pop.retain,
+                        qos=self._message_pop.qos
+                    )
+
+                    if self._callback_pid:
+                        self._callback_pid(pid)
+
+                    sent += 1
+
+                except Exception as e:
+                    if self._debug: print(f"Error publish in mqtt client: {e}")
+
+    # ------------------------
+    # QUEUE
+    # ------------------------
+
+    def _prepare(self, topic, payload):
+        if isinstance(payload, (dict, list)):
+            payload = ujson.dumps(payload)
+
+        if isinstance(payload, str):
+            payload = payload.encode()
+
+        if isinstance(topic, str):
+            topic = topic.encode()
+
+        return topic, payload
+
+
+    async def _client_loop(self):
+
+        now = ticks_ms()
+
+        # Task execution intervals.
+
+        delay_next_ping = self.client.keepalive * 500  # half of the keepalive interval
+
+        self._next_ping = ticks_add(
+            now,
+            delay_next_ping
+        )
+
+        self._next_flush_queue = ticks_add(
+            now,
+            self.PUBLISH_DELAY
+        )
+
+        self._client_re_creation = ticks_add(
+            now,
+            self.RE_CREATION
+        )
+
+        while self._running:
+
+            now = ticks_ms()
+
+            # Client maintenance.
+            self._service_connection()
+
+            # Keepalive handling.
+            if ticks_diff(now, self._next_ping) >= 0:
+
+                self._ping()
+
+                self._next_ping = ticks_add(
+                    now,
+                    delay_next_ping
+                )
+
+            # If connected, send queued messages.
+            if self._connected and ticks_diff(now, self._next_flush_queue) >= 0:
+
+                await self._flush_publish_queue()
+
+                self._next_flush_queue = ticks_add(
+                    now,
+                    self.PUBLISH_DELAY
+                )
+
+            # If disconnected, retrieve queued messages from robust2.
+            if not self._connected:
+
+                await self._queue_return()
+
+            await asyncio.sleep_ms(20)
+
+    async def _queue_return(self):
+
+        if len(self.client.msg_to_send) > 0:
+
+            for data in self.client.msg_to_send:
+                if data is not None:
+                    self._message_return.set(*data)
+                    await self.publish(self._message_return)
+
+            self.client.msg_to_send[:] = []
+
+        if len(self.client.msg_to_confirm) > 0:
+
+            for data in self.client.msg_to_confirm:
+                if data is not None:
+                    self._message_return.set(*data)
+                    await self.publish(self._message_return)
+
+            self.client.msg_to_confirm.clear()
+
+    def _service_connection(self):
+
+        try:
+            self.client.check_msg()
+            self.client.send_queue()
+
+        except Exception as e:
+            self._on_exception(e)
+
+        if self.client.is_conn_issue():
+
+            self._connected = False
+
+            if not self._network_status:
+                return
+
+            now = ticks_ms()
+
+            if not self._reconnecting:
+
+                self._reconnecting = True
+                self._next_retry = now
+
+            elif ticks_diff(now, self._next_retry) >= 0:
+
+                self.reconnect()
+
+                self._next_retry = ticks_add(
+                    now,
+                    self._retry_interval
+                )
+
+                self._retry_interval = min(self._retry_interval * 2, self.RETRY_MAX)
+                self._retry_interval += self._jitter()
+
+        else:
+
+            self._connected = True
+            self._reconnecting = False
+
+    def _jitter(self):
+        delta = self._next_retry // 10  # 10 %
+
+        jitter = getrandbits(8) % (delta * 2 + 1)
+
+        return jitter
+
+    def reconnect(self):
+
+        try:
+
+            if self._debug: print(f"MQTT reconnecting. Next in {self._retry_interval / 1000} seconds.")
+
+            self.client.reconnect()
+
+            if not self.client.is_conn_issue():
+                self._connected = True
+                self._retry_interval = self.RETRY_MIN
+
+                self._on_connected()
+
+        except Exception as e:
+
+            self._on_exception(e)
+
+    def _on_connected(self):
+        self._subscribe()
+
+    def _on_exception(self, e):
+        self._last_exception = e
+
+    def _subscribe(self):
+        if self._subs:
+            for topic, qos in self._subs:
+                self.client.subscribe(topic, qos)
+
+    def error(self):
+        return self._last_exception
+
+    def _ping(self):
+
+        if not self._connected:
+            return
+
+        try:
+            self.client.ping()
+
+        except Exception as e:
+            self._on_exception(e)
+
+    def things_to_do(self):
+        """
+        Total number of pending operations in the queue.
+        A value of 0 means that the MQTT client has
+        sent all messages and completed all subscriptions.
+
+        Returns:
+             0 (nothing to do) or int (number of things to do)
+
+        """
+
+        return self.client.things_to_do()
+
+    def is_conn_issue(self):
+         return self.client.is_conn_issue()
+
+    def stats(self):
+        return {
+            "robust2": {
+                "is_conn_issue": self.client.is_conn_issue(),
+                "queue": {
+                    "msg_to_send": len(self.client.msg_to_send),
+                    "sub_to_send": len(self.client.sub_to_send),
+                    "msg_to_confirm": len(self.client.msg_to_confirm),
+                    "sub_to_confirm": len(self.client.sub_to_confirm),
+                }
+            },
+            "MQTT Async": {
+                "queue stats": self.queue.stats(),
+                "queue": self.queue,
+            }
+
+        }

@@ -1,0 +1,13 @@
+# Optional uZigbee configuration for ESP32-C6.
+# Keep partition-table settings in sdkconfig.uvosio; this file must not
+# override the Uvoxio flash layout.
+
+CONFIG_ZB_ENABLED=y
+CONFIG_ZB_ZCZR=y
+CONFIG_IEEE802154_ENABLED=y
+CONFIG_ZB_GP_ENABLED=y
+
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

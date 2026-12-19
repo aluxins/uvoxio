@@ -1,0 +1,61 @@
+  <script>
+    const values = {
+      mqtt_server,
+      mqtt_port,
+      mqtt_password,
+      mqtt_username,
+      mqtt_keepalive,
+    };
+  </script>
+
+  <div class="card">
+    <h1>MQTT</h1>
+    <form method="POST" id="settings" action="/settings">
+      <div>
+        <div class="row">
+          <div class="field-large">
+            <label for="mqtt_server">Server:</label>
+            <input class="settings" required="" id="mqtt_server" name="settings[mqtt_server]"
+                   pattern="(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)){3}"
+                   title="Enter a valid IPv4 address (each number from 0 to 255)" type="text">
+          </div>
+          <div class="field">
+            <label for="mqtt_port">Port:</label>
+            <input class="settings" required="" minlength="2" min="10" id="mqtt_port" name="settings[mqtt_port]" type="number">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="mqtt_username">Username:</label>
+            <input class="settings" id="mqtt_username" name="settings[mqtt_username]" type="text">
+          </div>
+          <div class="field">
+            <label for="mqtt_password">Password:</label>
+            <input class="settings" id="mqtt_password" name="settings[mqtt_password]" type="password">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="mqtt_keepalive">Keep alive:</label>
+            <input class="settings" required="" minlength="1" min="1" id="mqtt_keepalive" name="settings[mqtt_keepalive]" type="number">
+          </div>
+        </div>
+      </div>
+      <button type="submit">Save</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>System profile</h3>
+    <form method="POST" action="/system/profile">
+        <button name="profile" value="configuration">
+            Configuration
+        </button>
+        <button name="profile" value="normal">
+            Normal
+        </button>
+        <button name="profile" value="maintenance">
+            Maintenance
+        </button>
+    </form>
+  </div>
