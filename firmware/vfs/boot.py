@@ -9,5 +9,3 @@
 # https://github.com/fizista/micropython-umqtt.robust2#problems-and-solutions
 #import sys
 #sys.path.reverse()
-
-print("Development mode")
